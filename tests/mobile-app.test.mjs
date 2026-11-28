@@ -157,3 +157,18 @@ test("app polish: readable status bar, content below the notch, no stray splash 
   }
   assert.ok(FILES.includes("native-reminders.js"));
 });
+
+test("phones get the card timecard; computers keep the table", () => {
+  const page = read("timecard.html");
+  assert.match(page, /<div id="phoneTimecard" class="phone-timecard">/);
+  assert.match(page, /html\.in-app \.phone-timecard \{\s*display: block;/, "always in the app");
+  assert.match(page, /html\.in-app \.table-wrapper \{\s*display: none;/);
+  assert.match(page, /@media \(max-width: 700px\) \{\s*\.phone-timecard \{\s*display: block;/, "and on narrow screens");
+  assert.match(page, /renderPhoneTimecard\(periodDays, correctedPunches\);/);
+  assert.match(page, /renderPhoneTimecard\(\[\], new Map\(\)\);/, "empty periods too");
+  const phoneHours = new Function(page.match(/function phoneHours\(milliseconds\) \{[\s\S]*?\n\}/)[0] + "; return phoneHours;")();
+  assert.equal(phoneHours(8 * 3600000 + 5 * 60000), "8h 05m");
+  assert.equal(phoneHours(0), "0h 00m");
+  assert.equal(phoneHours(-5), "0h 00m");
+  assert.match(nativeConfig(), /document\.documentElement\.classList\.add\("in-app"\);/);
+});
