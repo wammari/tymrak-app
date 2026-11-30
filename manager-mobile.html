@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script src="/api-base.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Manager | TYMRAK</title>
+<link rel="stylesheet" href="/tymrak-theme.css">
+<style>
+:root{--brown:#351b0c;--accent:#8d5316;--accent-dark:#70400e;--bg:#fbf8f3;--ink:#35271e;--muted:#716254;--line:#e4d7c7;--danger:#b42318;--ok:#1d6b3a}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
+button,input,select,textarea{font:inherit}[hidden]{display:none!important}
+.bar{position:sticky;top:0;z-index:5;background:#fffaf3;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:12px}
+.bar img{height:40px;width:auto}.bar .who{flex:1;min-width:0}.bar .company{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar .role{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar select{max-width:100%;margin-top:2px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.ghost{background:none;border:1px solid var(--line);border-radius:9px;padding:8px 12px;color:var(--ink);cursor:pointer}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:#fffaf3;border-bottom:1px solid var(--line);position:sticky;top:61px;z-index:4}
+.tabs button{background:none;border:0;padding:12px;font-weight:700;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer}
+.tabs button.active{color:var(--brown);border-bottom-color:var(--accent)}
+.count{display:inline-block;min-width:20px;padding:1px 6px;margin-left:4px;border-radius:99px;background:var(--danger);color:#fff;font-size:12px}
+main{max-width:640px;margin:0 auto;padding:14px 14px 40px}
+.notice{display:none;border-radius:10px;padding:11px 13px;margin-bottom:12px;font-size:14px;line-height:1.45}.notice.error{display:block;background:#fff0ee;color:var(--danger)}.notice.success{display:block;background:#edf7ef;color:var(--ok)}
+.period{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;text-align:center;margin-bottom:12px}
+.period button{height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:22px;cursor:pointer}.period button:disabled{opacity:.35}
+.period-label{font-size:12px;letter-spacing:.6px;color:var(--muted);text-transform:uppercase}
+.primary,.secondary,.danger{width:100%;border:0;border-radius:11px;padding:13px;font-weight:800;cursor:pointer;margin-bottom:12px}
+.primary{background:var(--accent);color:#fff}.secondary{background:#fff;color:var(--accent-dark);border:1px solid #e2cba8}.danger{background:var(--danger);color:#fff}
+.primary:disabled,.secondary:disabled{opacity:.55;cursor:wait}
+.card{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:13px;padding:13px 14px;margin-bottom:10px;color:inherit;cursor:pointer}
+.card-top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.card-name{font-weight:800}.card-hours{font-weight:800;font-size:17px;white-space:nowrap}
+.card-sub{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:6px;font-size:13px;color:var(--muted);align-items:center}
+.pill{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:800}
+.pill.ok{background:#e8f5ec;color:var(--ok)}.pill.wait{background:#fff4df;color:#9a6700}.pill.bad{background:#fff0ee;color:var(--danger)}.pill.qb{background:#eef2ff;color:#3346a3}
+.empty{text-align:center;color:var(--muted);padding:28px 10px}
+.back{background:none;border:0;color:var(--accent-dark);font-weight:700;padding:4px 0 10px;cursor:pointer}
+h2{margin:0;font-size:24px}h3{margin:20px 0 8px;font-size:16px}.sub{color:var(--muted);font-size:14px;margin:2px 0 12px}
+.totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}.total{background:#fff8ec;border:1px solid #f0dfc0;border-radius:12px;padding:9px 6px;text-align:center}
+.total span{display:block;font-size:11px;color:#7a6a5b;text-transform:uppercase;letter-spacing:.6px}.total strong{display:block;margin-top:3px;font-size:17px}
+.lock{background:#f6f1ea;border-radius:10px;padding:10px 12px;font-size:14px;color:var(--muted);margin-bottom:12px}
+.day{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.day summary{list-style:none;cursor:pointer;padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:3px 10px}.day summary::-webkit-details-marker{display:none}
+.day-date{font-weight:800}.day-hours{font-weight:800;text-align:right}.day-times{font-size:14px;color:var(--muted)}.day-flag{grid-column:1/-1;font-size:13px;font-weight:800;color:var(--danger)}
+.punches{border-top:1px solid #f0e8de;background:#fdfaf6;padding:4px 14px 10px}
+.punch{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:9px 0;border-bottom:1px solid #f0e8de}.punch:last-of-type{border-bottom:0}
+.punch .what{font-weight:700;flex:1}.punch .when{font-variant-numeric:tabular-nums}.punch .note{width:100%;font-size:12px;color:#9a6700}
+.punch .acts{display:flex;gap:14px;width:100%}.link{background:none;border:0;padding:4px 0;color:var(--accent-dark);font-weight:700;cursor:pointer}.link.red{color:var(--danger)}
+.history li{margin-bottom:8px;font-size:14px;line-height:1.45}.history .meta{color:var(--muted);font-size:12px}
+.req{background:#fff;border:1px solid var(--line);border-radius:13px;padding:13px 14px;margin-bottom:10px}.req .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.req .acts button{margin:0}
+.req-note{font-size:14px;color:var(--muted);margin-top:6px}
+details.more summary{cursor:pointer;color:var(--accent-dark);font-weight:700;margin:16px 0 8px}
+.footer-link{display:block;text-align:center;margin:26px 0 8px;color:var(--accent-dark);font-weight:700}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(30,15,5,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet form,.sheet .box{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.sheet h3{margin:0 0 4px;font-size:19px}.sheet p{margin:0 0 12px;color:var(--muted);font-size:14px;line-height:1.45}
+.field{margin-bottom:12px}.field label{display:block;font-weight:700;font-size:14px;margin-bottom:5px}
+.field input,.field select,.field textarea{width:100%;padding:12px;border:1px solid #d9c3a0;border-radius:10px;background:#fffdf9;font-size:16px}
+.field small{display:block;color:var(--muted);font-size:12px;margin-top:4px}.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sheet .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sheet .acts button{margin:0}
+.loading{text-align:center;color:var(--muted);padding:60px 20px}
+</style>
+<script src="/support.js" defer></script></head>
+<body>
+<div id="loading" class="loading">Loading…</div>
+<div id="app" hidden>
+<header class="bar"><img src="/tymrak-logo.png" alt="TYMRAK" width="526" height="396"><div class="who"><div class="company" id="companyName"></div><select id="companySelect" aria-label="Company" hidden></select><div class="role" id="roleText"></div></div><button class="ghost" id="signOut" type="button">Sign out</button></header>
+<nav class="tabs" aria-label="Manager sections"><button type="button" data-tab="timecards" class="active">Timecards</button><button type="button" data-tab="timeoff">Time off<span class="count" id="pendingCount" hidden></span></button></nav>
+<main>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+  <section id="timecardsTab">
+    <div class="period"><button id="prevPeriod" type="button" aria-label="Previous pay period">‹</button><div><div class="period-label" id="periodLabel">Pay period</div><strong id="periodDates">…</strong></div><button id="nextPeriod" type="button" aria-label="Next pay period">›</button></div>
+    <button id="approveReady" class="primary" type="button" hidden></button>
+    <div id="cardList"><div class="empty">Loading timecards…</div></div>
+  </section>
+
+  <section id="detailView" hidden>
+    <button class="back" id="backToList" type="button">‹ All timecards</button>
+    <h2 id="detailName"></h2><div class="sub" id="detailSub"></div>
+    <div class="totals" id="detailTotals"></div>
+    <div class="lock" id="lockNote" hidden></div>
+    <button id="approveOne" class="primary" type="button" hidden>Approve timecard</button>
+    <button id="reopenOne" class="secondary" type="button" hidden>Reopen timecard</button>
+    <button id="addPunch" class="secondary" type="button" hidden>+ Add punch</button>
+    <div id="detailDays"></div>
+    <section id="historyBox" hidden><h3>Correction history</h3><ul class="history" id="historyList"></ul></section>
+  </section>
+
+  <section id="timeoffTab" hidden>
+    <h3>Waiting for you</h3><div id="pendingList"></div>
+    <h3>Approved and upcoming</h3><div id="upcomingList"></div>
+    <details class="more"><summary>Earlier and declined</summary><div id="pastList"></div></details>
+  </section>
+
+  <a class="footer-link" href="/employee.html">Use my own clock</a>
+</main>
+</div>
+
+<div class="sheet" id="punchSheet" hidden role="dialog" aria-modal="true" aria-labelledby="punchTitle">
+  <form id="punchForm" novalidate>
+    <h3 id="punchTitle">Add punch</h3><p id="punchIntro"></p>
+    <div id="punchNotice" class="notice" role="status"></div>
+    <p id="removeSummary" hidden></p>
+    <div id="punchFields">
+      <div class="field"><label for="punchType">Punch</label><select id="punchType"><option value="clock_in">Clock in</option><option value="clock_out">Clock out</option><option value="break_start">Break start</option><option value="break_end">Break end</option></select></div>
+      <div class="row2"><div class="field"><label for="punchDate">Date</label><input id="punchDate" type="date"></div><div class="field"><label for="punchTime">Time</label><input id="punchTime" type="time"></div></div>
+      <div class="field"><small id="punchZone"></small></div>
+    </div>
+    <div class="field"><label for="punchReason">Reason</label><textarea id="punchReason" rows="3" maxlength="500" placeholder="For example: Forgot to clock out; confirmed with the employee"></textarea><small>The employee sees this reason on their timecard.</small></div>
+    <div class="acts"><button class="secondary" type="button" id="cancelPunch">Cancel</button><button class="primary" type="submit" id="savePunch">Save</button></div>
+  </form>
+</div>
+
+<div class="sheet" id="confirmSheet" hidden role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="box"><h3 id="confirmTitle">Please confirm</h3><p id="confirmText"></p><div class="acts"><button class="secondary" type="button" id="confirmNo">Cancel</button><button class="primary" type="button" id="confirmYes">Confirm</button></div></div>
+</div>
+
+<script type="module">
+import { loadSupabaseConfiguration } from "./supabase-config.js";
+import { createClient } from "./supabase-js.bundle.js";
+
+// The phone version of the manager portal: timecards (review, fix punches, approve or
+// reopen) and time-off requests. It uses the same server functions as the desktop portal,
+// so the same permissions apply: managers see the people they manage, admins everyone.
+const configuration = await loadSupabaseConfiguration();
+const supabase = createClient(configuration.supabaseUrl, configuration.supabasePublishableKey);
+const $ = id => document.getElementById(id);
+const COMPANY_KEY = "tymrak-company-id";
+try { localStorage.setItem("tymrak-app-mode", "manager"); } catch {}
+
+const ZONES = { AB: "America/Edmonton", BC: "America/Vancouver", SK: "America/Regina", MB: "America/Winnipeg", ON: "America/Toronto", QC: "America/Toronto", NB: "America/Moncton", NS: "America/Halifax", PE: "America/Halifax", NL: "America/St_Johns", NT: "America/Yellowknife", NU: "America/Iqaluit", YT: "America/Whitehorse" };
+const LABELS = { clock_in: "Clock in", clock_out: "Clock out", break_start: "Break start", break_end: "Break end" };
+let companyId = null, session = null, cards = [], period = null, openEmployeeId = null, sheet = null;
+
+const zoneOf = province => ZONES[province] || "America/Toronto";
+const hours = ms => { const m = Math.floor(Math.max(0, ms || 0) / 60000); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
+const dayName = key => new Date(`${key}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+const shortDate = key => new Date(`${key}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "short", day: "numeric" });
+const timeIn = (iso, province) => iso ? new Date(iso).toLocaleTimeString("en-CA", { timeZone: zoneOf(province), hour: "numeric", minute: "2-digit" }) : "—";
+function localParts(iso, province) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: zoneOf(province), year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso)).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}
+function el(tag, props = {}, ...children) { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter(c => c !== null && c !== undefined && c !== false)); return node; }
+function notice(message, kind = "success") { const n = $("notice"); n.textContent = message || ""; n.className = message ? `notice ${kind}` : "notice"; if (message) n.scrollIntoView({ block: "nearest" }); }
+
+async function request(path, options = {}) {
+  const { data } = await supabase.auth.getSession();
+  session = data.session;
+  if (!session) { location.replace("/manager-login.html"); throw new Error("Please sign in again."); }
+  const response = await fetch(path, { ...options, headers: { ...(options.headers || {}), Authorization: `Bearer ${session.access_token}`, ...(companyId ? { "x-tymrak-organization-id": companyId } : {}) } });
+  const body = await response.json().catch(() => ({}));
+  if (response.status === 401) { await signOut(); throw new Error("Please sign in again."); }
+  if (!response.ok) throw new Error(body.error || "Something went wrong. Please try again.");
+  return body;
+}
+const post = (path, payload) => request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+
+function confirmSheet(text, { title = "Please confirm", yes = "Confirm", danger = false } = {}) {
+  return new Promise(resolve => {
+    $("confirmTitle").textContent = title; $("confirmText").textContent = text; $("confirmYes").textContent = yes;
+    $("confirmYes").className = danger ? "danger" : "primary"; $("confirmSheet").hidden = false; $("confirmYes").focus();
+    const done = value => { $("confirmSheet").hidden = true; $("confirmYes").onclick = $("confirmNo").onclick = $("confirmSheet").onclick = null; resolve(value); };
+    $("confirmYes").onclick = () => done(true); $("confirmNo").onclick = () => done(false);
+    $("confirmSheet").onclick = event => { if (event.target === $("confirmSheet")) done(false); };
+  });
+}
+
+// ---------- Timecards ----------
+function lockReason(card) {
+  if (card.isSelf === true) return "This is your own timecard. Another manager or an admin reviews it.";
+  if (card.sentToAccounting) return "Sent to QuickBooks and locked. Record any correction in the next pay period.";
+  if (card.approvalStatus === "Approved") return "Approved. Its punches are locked; reopen it to make changes.";
+  return "";
+}
+function statusPill(card) {
+  if (card.sentToAccounting) return el("span", { className: "pill qb", textContent: "Sent to QuickBooks" });
+  if (card.approvalStatus === "Approved") return el("span", { className: "pill ok", textContent: "Approved" });
+  return el("span", { className: "pill wait", textContent: "Not approved" });
+}
+const readyToApprove = () => cards.filter(c => c.approvalStatus !== "Approved" && !c.isSelf && !c.exceptionCount && c.totalMilliseconds > 0);
+
+async function loadTimecards(key = period?.key) {
+  $("cardList").replaceChildren(el("div", { className: "empty", textContent: "Loading timecards…" }));
+  try {
+    const data = await request(`/api/manager-timecards${key ? `?period=${encodeURIComponent(key)}` : ""}`);
+    cards = data.timecards || []; period = data.period;
+    $("periodLabel").textContent = period.current ? "Current pay period" : "Pay period";
+    $("periodDates").textContent = `${shortDate(period.startDate)} – ${shortDate(period.endDate)}`;
+    $("prevPeriod").disabled = !period.previousKey; $("nextPeriod").disabled = !period.nextKey;
+    renderCards();
+    if (openEmployeeId) { const card = cards.find(c => c.employee.id === openEmployeeId); if (card) showDetail(card); else showList(); }
+  } catch (error) { $("cardList").replaceChildren(el("div", { className: "empty", textContent: "Timecards could not be loaded." })); notice(error.message, "error"); }
+}
+function renderCards() {
+  const list = $("cardList"); list.replaceChildren();
+  if (!cards.length) { list.append(el("div", { className: "empty", textContent: "No active employees to show." })); $("approveReady").hidden = true; return; }
+  const sorted = [...cards].sort((a, b) => (b.exceptionCount > 0) - (a.exceptionCount > 0) || (a.approvalStatus === "Approved") - (b.approvalStatus === "Approved") || `${a.employee.first_name} ${a.employee.last_name}`.localeCompare(`${b.employee.first_name} ${b.employee.last_name}`));
+  for (const card of sorted) {
+    const overtime = (card.overtimeMilliseconds || 0) + (card.doubleTimeMilliseconds || 0);
+    const button = el("button", { type: "button", className: "card" },
+      el("div", { className: "card-top" }, el("span", { className: "card-name", textContent: `${card.employee.first_name} ${card.employee.last_name}` }), el("span", { className: "card-hours", textContent: hours(card.totalMilliseconds) })),
+      el("div", { className: "card-sub" }, statusPill(card),
+        card.exceptionCount ? el("span", { className: "pill bad", textContent: `${card.exceptionCount} missing punch${card.exceptionCount === 1 ? "" : "es"}` }) : null,
+        overtime ? el("span", { textContent: `Overtime ${hours(overtime)}` }) : null,
+        card.isSelf ? el("span", { textContent: "You" }) : null));
+    button.addEventListener("click", () => showDetail(card));
+    list.append(button);
+  }
+  const ready = readyToApprove();
+  $("approveReady").hidden = !ready.length;
+  $("approveReady").textContent = `Approve ${ready.length} complete timecard${ready.length === 1 ? "" : "s"}`;
+}
+$("approveReady").addEventListener("click", async () => {
+  const ready = readyToApprove();
+  if (!ready.length || !await confirmSheet(`Approve ${ready.length} timecard${ready.length === 1 ? "" : "s"} for ${$("periodDates").textContent}? Timecards with missing punches aren't included. Approved timecards are locked.`, { title: "Approve timecards", yes: "Approve" })) return;
+  $("approveReady").disabled = true;
+  try { const data = await post("/api/manager-timecard-approvals", { employeeIds: ready.map(c => c.employee.id), period: period.key }); await loadTimecards(); notice(data.message); }
+  catch (error) { notice(error.message, "error"); } finally { $("approveReady").disabled = false; }
+});
+$("prevPeriod").addEventListener("click", () => { notice(""); loadTimecards(period.previousKey); });
+$("nextPeriod").addEventListener("click", () => { notice(""); loadTimecards(period.nextKey); });
+
+function showList() { openEmployeeId = null; $("detailView").hidden = true; $("timecardsTab").hidden = false; window.scrollTo(0, 0); }
+$("backToList").addEventListener("click", () => { notice(""); showList(); });
+
+function showDetail(card) {
+  const first = openEmployeeId !== card.employee.id;
+  openEmployeeId = card.employee.id;
+  const province = card.employee.province, lock = lockReason(card);
+  $("timecardsTab").hidden = true; $("detailView").hidden = false;
+  $("detailName").textContent = `${card.employee.first_name} ${card.employee.last_name}`;
+  $("detailSub").replaceChildren(document.createTextNode(`${$("periodDates").textContent} · ${province} · `), statusPill(card));
+  $("detailTotals").replaceChildren(...[["Total", card.totalMilliseconds], ["Regular", card.regularMilliseconds], ["Overtime", (card.overtimeMilliseconds || 0) + (card.doubleTimeMilliseconds || 0)]]
+    .map(([label, ms]) => el("div", { className: "total" }, el("span", { textContent: label }), el("strong", { textContent: hours(ms) }))));
+  $("lockNote").hidden = !lock; $("lockNote").textContent = lock;
+  $("approveOne").hidden = card.approvalStatus === "Approved" || card.isSelf === true;
+  $("approveOne").textContent = card.exceptionCount ? `Approve anyway (${card.exceptionCount} missing punch${card.exceptionCount === 1 ? "" : "es"})` : "Approve timecard";
+  $("approveOne").onclick = () => approveOne(card);
+  $("reopenOne").hidden = !(card.approvalStatus === "Approved" && !card.sentToAccounting && card.isSelf !== true);
+  $("reopenOne").onclick = () => reopenOne(card);
+  $("addPunch").hidden = Boolean(lock); $("addPunch").onclick = () => openPunch(card, "add");
+
+  const latest = new Map();
+  for (const c of card.corrections || []) if (c.punchId && c.action !== "removed") latest.set(c.punchId, c);
+  const days = $("detailDays"); days.replaceChildren();
+  if (!card.days.length) days.append(el("div", { className: "empty", textContent: "No punches in this pay period." }));
+  for (const day of [...card.days].reverse()) {
+    const details = el("details", { className: "day" });
+    if (day.missingPunch && !lock) details.open = true;
+    const overtime = (day.overtimeMilliseconds || 0) + (day.doubleTimeMilliseconds || 0);
+    details.append(el("summary", {},
+      el("span", { className: "day-date", textContent: dayName(day.date) }), el("span", { className: "day-hours", textContent: hours(day.workedMilliseconds) }),
+      el("span", { className: "day-times", textContent: `${timeIn(day.clockIn, province)} – ${timeIn(day.clockOut, province)}${overtime ? ` · Overtime ${hours(overtime)}` : ""}` }), el("span"),
+      day.missingPunch ? el("span", { className: "day-flag", textContent: "Missing punch" }) : null));
+    const box = el("div", { className: "punches" });
+    for (const punch of day.punches) {
+      const fix = latest.get(String(punch.id));
+      const row = el("div", { className: "punch" }, el("span", { className: "what", textContent: LABELS[punch.punch_type] || punch.punch_type }), el("span", { className: "when", textContent: timeIn(punch.punched_at, province) }),
+        fix ? el("span", { className: "note", textContent: `${fix.action === "added" ? "Added" : "Corrected"}: ${fix.reason}` }) : null);
+      if (!lock) {
+        const edit = el("button", { type: "button", className: "link", textContent: "Edit" }); edit.setAttribute("aria-label", `Edit ${LABELS[punch.punch_type]} at ${timeIn(punch.punched_at, province)}`);
+        const remove = el("button", { type: "button", className: "link red", textContent: "Remove" }); remove.setAttribute("aria-label", `Remove ${LABELS[punch.punch_type]} at ${timeIn(punch.punched_at, province)}`);
+        edit.addEventListener("click", () => openPunch(card, "change", punch)); remove.addEventListener("click", () => openPunch(card, "remove", punch));
+        row.append(el("div", { className: "acts" }, edit, remove));
+      }
+      box.append(row);
+    }
+    if (!lock) { const add = el("button", { type: "button", className: "link", textContent: "+ Add a punch on this day" }); add.addEventListener("click", () => openPunch(card, "add", null, day.date)); box.append(add); }
+    details.append(box); days.append(details);
+  }
+  const history = card.corrections || [];
+  $("historyBox").hidden = !history.length;
+  $("historyList").replaceChildren(...[...history].reverse().map(c => el("li", {}, el("div", { textContent: describe(c, province) }), el("div", { className: "meta", textContent: `${c.reason} · ${c.correctedBy || "Manager"}` }))));
+  if (first) window.scrollTo(0, 0);
+}
+function describe(c, province) {
+  const at = (iso) => `${dayName(localParts(iso, province).date)}, ${timeIn(iso, province)}`;
+  if (c.action === "added") return `Added ${(LABELS[c.afterType] || "").toLowerCase()} · ${at(c.afterAt)}`;
+  if (c.action === "removed") return `Removed ${(LABELS[c.beforeType] || "").toLowerCase()} · ${at(c.beforeAt)}`;
+  return `Changed ${(LABELS[c.beforeType] || "").toLowerCase()} ${at(c.beforeAt)} → ${c.afterType === c.beforeType ? "" : (LABELS[c.afterType] || "").toLowerCase() + " "}${at(c.afterAt)}`;
+}
+async function approveOne(card) {
+  const name = `${card.employee.first_name} ${card.employee.last_name}`;
+  const warn = card.exceptionCount ? ` It still has ${card.exceptionCount} missing punch${card.exceptionCount === 1 ? "" : "es"}, so those hours are incomplete.` : "";
+  if (!await confirmSheet(`Approve ${name}'s timecard for ${$("periodDates").textContent}?${warn} Its punches will be locked.`, { title: "Approve timecard", yes: "Approve" })) return;
+  $("approveOne").disabled = true;
+  try { const data = await post("/api/manager-timecard-approvals", { employeeIds: [card.employee.id], period: period.key }); await loadTimecards(); notice(data.message); }
+  catch (error) { notice(error.message, "error"); } finally { $("approveOne").disabled = false; }
+}
+async function reopenOne(card) {
+  if (!await confirmSheet(`Reopen ${card.employee.first_name} ${card.employee.last_name}'s timecard for ${$("periodDates").textContent}? Punch changes will be allowed again.`, { title: "Reopen timecard", yes: "Reopen" })) return;
+  $("reopenOne").disabled = true;
+  try { const data = await post("/api/manager-timecard-reopen", { employeeId: card.employee.id, period: period.key }); await loadTimecards(); notice(data.message); }
+  catch (error) { notice(error.message, "error"); } finally { $("reopenOne").disabled = false; }
+}
+
+// ---------- Punch corrections ----------
+function openPunch(card, mode, punch = null, date = null) {
+  const province = card.employee.province, name = `${card.employee.first_name} ${card.employee.last_name}`;
+  sheet = { card, mode, punch };
+  $("punchNotice").className = "notice"; $("punchNotice").textContent = ""; $("punchReason").value = "";
+  $("punchTitle").textContent = mode === "add" ? "Add punch" : mode === "change" ? "Change punch" : "Remove punch";
+  $("punchIntro").textContent = mode === "remove" ? `For ${name}. The removed punch stays in the correction history.` : `For ${name}, in ${province} time.`;
+  $("punchFields").hidden = mode === "remove"; $("removeSummary").hidden = mode !== "remove";
+  const today = localParts(new Date().toISOString(), province).date;
+  $("punchDate").max = today;
+  if (mode === "remove") $("removeSummary").textContent = `${LABELS[punch.punch_type]} · ${dayName(localParts(punch.punched_at, province).date)}, ${timeIn(punch.punched_at, province)}`;
+  if (mode === "change") { const p = localParts(punch.punched_at, province); $("punchType").value = punch.punch_type; $("punchDate").value = p.date; $("punchTime").value = p.time; }
+  if (mode === "add") {
+    const day = card.days.find(d => d.date === date), last = day?.punches?.[day.punches.length - 1];
+    $("punchType").value = last ? ({ clock_in: "clock_out", break_start: "break_end", break_end: "clock_out", clock_out: "clock_in" }[last.punch_type] || "clock_in") : "clock_in";
+    $("punchDate").value = date || (today >= period.startDate && today <= period.endDate ? today : period.endDate); $("punchTime").value = "";
+  }
+  $("punchZone").textContent = `Times are in the employee's ${province} time (${zoneOf(province)}).`;
+  $("savePunch").textContent = mode === "remove" ? "Remove punch" : "Save";
+  $("savePunch").className = mode === "remove" ? "danger" : "primary";
+  $("punchSheet").hidden = false;
+  (mode === "remove" ? $("punchReason") : $("punchTime")).focus();
+}
+function closePunch() { $("punchSheet").hidden = true; sheet = null; }
+$("cancelPunch").addEventListener("click", closePunch);
+$("punchForm").addEventListener("input", () => { if ($("punchNotice").classList.contains("error")) { $("punchNotice").className = "notice"; $("punchNotice").textContent = ""; } });
+$("punchSheet").addEventListener("click", event => { if (event.target === $("punchSheet")) closePunch(); });
+$("punchForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!sheet) return;
+  const { card, mode, punch } = sheet, reason = $("punchReason").value.trim();
+  const fail = text => { $("punchNotice").textContent = text; $("punchNotice").className = "notice error"; };
+  if (reason.length < 3) { fail("Write a reason for the correction (at least 3 characters)."); $("punchReason").focus(); return; }
+  const body = { action: mode, employeeId: card.employee.id, reason };
+  if (mode !== "add") body.punchId = String(punch.id);
+  if (mode !== "remove") {
+    Object.assign(body, { punchType: $("punchType").value, date: $("punchDate").value, time: $("punchTime").value });
+    if (!body.date || !body.time) { fail("Choose the date and time."); return; }
+  }
+  $("savePunch").disabled = true;
+  try { const data = await post("/api/manager-punch-corrections", body); closePunch(); await loadTimecards(); notice(data.message); }
+  catch (error) { fail(error.message); } finally { $("savePunch").disabled = false; }
+});
+document.addEventListener("keydown", event => { if (event.key === "Escape" && !$("punchSheet").hidden) closePunch(); });
+
+// ---------- Time off ----------
+const daysText = value => { const n = Number(value); return `${Number.isInteger(n) ? n : n.toFixed(1)} day${n === 1 ? "" : "s"}`; };
+function datesText(r) {
+  if (r.startDate === r.endDate) return shortDate(r.startDate) + (r.startHalf === "pm" || r.endHalf === "am" ? " (half day)" : "");
+  return `${shortDate(r.startDate)}${r.startHalf === "pm" ? " (afternoon)" : ""} – ${shortDate(r.endDate)}${r.endHalf === "am" ? " (morning)" : ""}`;
+}
+async function loadTimeOff() {
+  try {
+    const data = await request("/api/manager-time-off");
+    const today = new Date().toLocaleDateString("en-CA");
+    const pending = data.requests.filter(r => r.status === "pending");
+    const upcoming = data.requests.filter(r => r.status === "approved" && r.endDate >= today);
+    const past = data.requests.filter(r => !pending.includes(r) && !upcoming.includes(r));
+    $("pendingCount").hidden = !pending.length; $("pendingCount").textContent = String(pending.length);
+    const fill = (box, list, empty, actions) => box.replaceChildren(...(list.length ? list.map(r => requestCard(r, actions)) : [el("div", { className: "empty", textContent: empty })]));
+    fill($("pendingList"), pending, "No requests waiting.", "decide");
+    fill($("upcomingList"), upcoming, "No upcoming time off.", "cancel");
+    fill($("pastList"), past, "Nothing here yet.", null);
+  } catch (error) { notice(error.message, "error"); }
+}
+function requestCard(r, actions) {
+  const pill = r.status === "approved" ? ["ok", "Approved"] : r.status === "pending" ? ["wait", "Waiting"] : ["bad", r.status.charAt(0).toUpperCase() + r.status.slice(1)];
+  const card = el("div", { className: "req" },
+    el("div", { className: "card-top" }, el("span", { className: "card-name", textContent: r.employeeName }), el("span", { className: `pill ${pill[0]}`, textContent: pill[1] })),
+    el("div", { className: "card-sub", textContent: `${datesText(r)} · ${daysText(r.days)}` }),
+    r.note ? el("div", { className: "req-note", textContent: `“${r.note}”` }) : null);
+  const act = async (payload, question, done, opts) => { if (question && !await confirmSheet(question, opts)) return; try { await post("/api/manager-time-off", payload); await loadTimeOff(); notice(done); } catch (error) { notice(error.message, "error"); } };
+  if (actions === "decide") {
+    const yes = el("button", { type: "button", className: "primary", textContent: "Approve" }), no = el("button", { type: "button", className: "secondary", textContent: "Decline" });
+    yes.addEventListener("click", () => act({ action: "approve", requestId: r.id }, null, `Approved ${r.employeeName}'s time off.`));
+    no.addEventListener("click", () => act({ action: "decline", requestId: r.id }, `Decline ${r.employeeName}'s request for ${datesText(r)}?`, "Request declined.", { title: "Decline request", yes: "Decline", danger: true }));
+    card.append(el("div", { className: "acts" }, no, yes));
+  } else if (actions === "cancel") {
+    const cancel = el("button", { type: "button", className: "link red", textContent: "Cancel this time off" });
+    cancel.addEventListener("click", () => act({ action: "cancel", requestId: r.id }, `Cancel ${r.employeeName}'s approved time off for ${datesText(r)}? The days go back to their balance.`, "Time off cancelled and days returned.", { title: "Cancel time off", yes: "Cancel time off", danger: true }));
+    card.append(cancel);
+  }
+  return card;
+}
+
+// ---------- Tabs, company, sign out ----------
+document.querySelectorAll("[data-tab]").forEach(tab => tab.addEventListener("click", () => {
+  document.querySelectorAll("[data-tab]").forEach(t => t.classList.toggle("active", t === tab));
+  const timeOff = tab.dataset.tab === "timeoff";
+  notice("");
+  $("timeoffTab").hidden = !timeOff;
+  if (timeOff) { $("timecardsTab").hidden = true; $("detailView").hidden = true; loadTimeOff(); }
+  else if (openEmployeeId) { $("detailView").hidden = false; } else { $("timecardsTab").hidden = false; }
+}));
+async function signOut() {
+  try { localStorage.removeItem("tymrak-app-mode"); sessionStorage.removeItem(COMPANY_KEY); } catch {}
+  await supabase.auth.signOut();
+  location.replace("/manager-login.html");
+}
+$("signOut").addEventListener("click", signOut);
+
+async function start() {
+  try {
+    const first = await request("/api/manager-session");
+    const memberships = first.availableOrganizations || [];
+    if (!memberships.length) throw new Error("No active company");
+    let stored = null; try { stored = sessionStorage.getItem(COMPANY_KEY) || localStorage.getItem(COMPANY_KEY); } catch {}
+    companyId = memberships.some(m => m.organizationId === stored) ? stored : memberships[0].organizationId;
+    try { sessionStorage.setItem(COMPANY_KEY, companyId); localStorage.setItem(COMPANY_KEY, companyId); } catch {}
+    const select = $("companySelect");
+    if (memberships.length > 1) {
+      select.replaceChildren(...memberships.map(m => el("option", { value: m.organizationId, textContent: m.name || m.organizationId })));
+      select.value = companyId; select.hidden = false;
+      select.addEventListener("change", () => { try { sessionStorage.setItem(COMPANY_KEY, select.value); localStorage.setItem(COMPANY_KEY, select.value); } catch {} location.reload(); });
+    }
+    const current = await request("/api/manager-session");
+    if (!current.authorized || current.organizationId !== companyId) throw new Error("Company access not authorized");
+    $("companyName").textContent = memberships.length > 1 ? "" : (memberships[0].name || "");
+    $("companyName").hidden = memberships.length > 1;
+    $("roleText").textContent = `${current.role === "admin" ? "Admin" : "Manager"} · ${current.user?.email || ""}`;
+    $("loading").hidden = true; $("app").hidden = false;
+    await loadTimecards();
+    loadTimeOff();
+  } catch {
+    $("loading").textContent = "Your sign-in couldn't be confirmed as a manager. Please sign in again.";
+    setTimeout(() => location.replace("/manager-login.html"), 2500);
+  }
+}
+start();
+</script>
+</body>
+</html>

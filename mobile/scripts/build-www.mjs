@@ -11,9 +11,10 @@ const appRoot = path.resolve(here, "../..");
 const out = path.resolve(here, "../www");
 export const API_BASE = process.env.TYMRAK_API_BASE || "https://app.tymrak.com";
 
-// Everything an employee uses: sign in, password help, clock, timecard, time off, business
-// switcher, account deletion. Manager pages stay on the web portal for now.
-export const PAGES = ["login.html", "password-recovery.html", "reset-password.html", "employee.html", "timecard.html"];
+// Everything an employee uses (sign in, password help, clock, timecard, time off, business
+// switcher, account deletion), plus the phone manager screen (timecards, punch fixes,
+// approvals, time off). The full desktop manager portal stays on the web.
+export const PAGES = ["login.html", "password-recovery.html", "reset-password.html", "employee.html", "timecard.html", "manager-login.html", "manager-mobile.html"];
 export const FILES = [
   "tymrak-theme.css", "api-base.js", "password-toggle.js", "support.js", "supabase-config.js", "supabase-js.bundle.js",
   "account-deletion-ui.js", "employee-business.js", "geolocation.js", "punch-client.js", "pay-periods.js",
@@ -31,19 +32,29 @@ export function addNativeConfig(html, page) {
   return html.replace(tag, `<script src="/native-config.js"></script>\n${tag}`);
 }
 
+// In the app, manager sign-in leads to the phone manager screen, and "back" to employee sign-in.
+export function appPage(html, page) {
+  if (page !== "manager-login.html") return html;
+  const out = html.replaceAll('"/manager.html"', '"/manager-mobile.html"').replace('<a class="back" href="/">← Back to portal selection</a>', '<a class="back" href="/login.html">← Employee sign in</a>');
+  if (out.includes('"/manager.html"') || !out.includes('"/manager-mobile.html"') || !out.includes('href="/login.html"')) throw new Error("manager-login.html changed: update appPage()");
+  return out;
+}
+
 // Pages that only exist on the website (privacy policy, terms) open on app.tymrak.com.
 export function webOnlyLinks(script, base = API_BASE) {
   return script.replace(/(["'])\/(privacy|terms)\1/g, (_, quote, page) => `${quote}${base}/${page}${quote}`);
 }
 
-// The app opens on index.html: straight to the clock if signed in, otherwise to sign-in.
+// The app opens on index.html: signed-in managers go to the manager screen, employees to the
+// clock, everyone else to sign-in.
 export const START_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>TYMRAK</title><style>body{margin:0;background:#fff9f0}</style></head><body>
 <script>
 (function(){
   var signedIn=false;
   try{for(var i=0;i<localStorage.length;i++){var key=localStorage.key(i);if(/^sb-.*-auth-token$/.test(key)&&localStorage.getItem(key)){signedIn=true;break}}}catch(e){}
-  location.replace(signedIn?"/employee.html":"/login.html");
+  var manager=false;try{manager=localStorage.getItem("tymrak-app-mode")==="manager"}catch(e){}
+  location.replace(signedIn?(manager?"/manager-mobile.html":"/employee.html"):"/login.html");
 })();
 </script></body></html>
 `;
@@ -52,7 +63,7 @@ export function build() {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   for (const page of PAGES) {
-    fs.writeFileSync(path.join(out, page), addNativeConfig(fs.readFileSync(path.join(appRoot, page), "utf8"), page));
+    fs.writeFileSync(path.join(out, page), appPage(addNativeConfig(fs.readFileSync(path.join(appRoot, page), "utf8"), page), page));
   }
   for (const file of FILES) {
     const source = path.join(appRoot, file);

@@ -1225,6 +1225,8 @@ logoutButton.addEventListener(
 
         await clearReminders();
 
+        try { localStorage.removeItem("tymrak-app-mode"); } catch {}
+
         await supabase.auth
             .signOut();
 
