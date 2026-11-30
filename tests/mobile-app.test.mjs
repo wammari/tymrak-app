@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { capturePunchLocation, nativeLocationMessage } from "../geolocation.js";
-import { PAGES, FILES, START_PAGE, addNativeConfig, nativeConfig, webOnlyLinks } from "../mobile/scripts/build-www.mjs";
+import { PAGES, FILES, START_PAGE, addNativeConfig, appPage, nativeConfig, webOnlyLinks } from "../mobile/scripts/build-www.mjs";
 
 const read = path => fs.readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -51,7 +51,7 @@ test("the app bundle has every employee page, and each one points at the live se
   assert.throws(() => nativeConfig('https://x.com";alert(1)//'), /https origin/);
   assert.equal(webOnlyLinks('["Privacy Policy", "/privacy"], ["Terms of Use", "/terms"], "/support"'),
     '["Privacy Policy", "https://app.tymrak.com/privacy"], ["Terms of Use", "https://app.tymrak.com/terms"], "/support"');
-  assert.match(START_PAGE, /location\.replace\(signedIn\?"\/employee\.html":"\/login\.html"\)/);
+  assert.match(START_PAGE, /location\.replace\(signedIn\?\(manager\?"\/manager-mobile\.html":"\/employee\.html"\):"\/login\.html"\)/);
 });
 
 test("the app's identity and permission texts are set", () => {
@@ -171,4 +171,30 @@ test("phones get the card timecard; computers keep the table", () => {
   assert.equal(phoneHours(0), "0h 00m");
   assert.equal(phoneHours(-5), "0h 00m");
   assert.match(nativeConfig(), /document\.documentElement\.classList\.add\("in-app"\);/);
+});
+
+test("managers get a phone screen in the app: sign-in leads there, and the app reopens there", () => {
+  assert.ok(PAGES.includes("manager-login.html") && PAGES.includes("manager-mobile.html"));
+  const login = appPage(addNativeConfig(read("manager-login.html"), "manager-login.html"), "manager-login.html");
+  assert.doesNotMatch(login, /"\/manager\.html"/, "the app has no desktop portal");
+  assert.match(login, /window\.location\.replace\("\/manager-mobile\.html"\)/);
+  assert.match(login, /<a class="back" href="\/login\.html">← Employee sign in<\/a>/);
+  assert.equal(appPage("<p>x</p>", "employee.html"), "<p>x</p>", "other pages untouched");
+  assert.match(read("login.html"), /<a class="manager-link" href="\/manager-login\.html">Manager\? Sign in here<\/a>/);
+  assert.match(read("login.html"), /html\.in-app \.manager-link \{\s*display: block;/, "the link only shows in the app");
+  for (const page of ["login.html", "employee.html", "timecard.html"]) assert.match(read(page), /localStorage\.removeItem\("tymrak-app-mode"\)/, page);
+});
+
+test("the manager phone screen uses the same server functions and permissions as the portal", () => {
+  const page = read("manager-mobile.html");
+  for (const api of ["/api/manager-session", "/api/manager-timecards", "/api/manager-timecard-approvals", "/api/manager-timecard-reopen", "/api/manager-punch-corrections", "/api/manager-time-off"]) {
+    assert.ok(page.includes(`"${api}`) || page.includes(`\`${api}`), api);
+  }
+  assert.match(page, /"x-tymrak-organization-id": companyId/, "company chosen like the desktop portal");
+  assert.match(page, /c\.approvalStatus !== "Approved" && !c\.isSelf && !c\.exceptionCount/, "bulk approve skips own and incomplete timecards");
+  assert.match(page, /\$\("approveOne"\)\.hidden = card\.approvalStatus === "Approved" \|\| card\.isSelf === true;/);
+  assert.match(page, /\$\("addPunch"\)\.hidden = Boolean\(lock\);/, "locked timecards can't be edited");
+  assert.doesNotMatch(page, /innerHTML/, "names and reasons are always inserted as text");
+  assert.match(read("manager.html"), /<a class="phone-view-link" href="\/manager-mobile\.html">/);
+  assert.match(read("cloudflare/public-assets.mjs"), /'manager-mobile\.html'/);
 });

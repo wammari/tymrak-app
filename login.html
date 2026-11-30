@@ -105,6 +105,17 @@ button:disabled {
     color: #176b36;
 }
 
+.manager-link {
+    display: none;
+    margin-top: 18px;
+    text-align: center;
+    font-weight: 700;
+}
+
+html.in-app .manager-link {
+    display: block;
+}
+
 .forgot {
     text-align: right;
     margin-top: 12px;
@@ -171,6 +182,9 @@ Sign In
 </button>
 
 </form>
+
+<a class="manager-link" href="/manager-login.html">Manager? Sign in here</a>
+
 
 <div
     id="message"
@@ -283,6 +297,8 @@ form.addEventListener(
             /*
             Employee portal will be created next.
             */
+
+            try { localStorage.removeItem("tymrak-app-mode"); } catch {}
 
             setTimeout(() => {
 
