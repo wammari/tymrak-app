@@ -27,6 +27,8 @@ function request(method, body = {}, query = {}) {
     headers: { authorization: "Bearer manager-access-token" }
   };
 }
+// Two days ago, so resends stay inside the 21-day window whatever day the suite runs.
+const RECENT_INVITE = new Date(Date.now() - 2 * 86400000).toISOString();
 
 function employee(overrides = {}) {
   return {
@@ -34,7 +36,7 @@ function employee(overrides = {}) {
     email: "ada@example.com", username: "ada", mobile: null,
     position: "Engineer", department: "Technology", province: "AB",
     hire_date: null, invitation_status: "Invitation Sent",
-    activated_at: null, invited_at: "2026-11-11T12:00:00Z", is_active: true, ...overrides
+    activated_at: null, invited_at: RECENT_INVITE, is_active: true, ...overrides
   };
 }
 

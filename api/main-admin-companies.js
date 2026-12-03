@@ -39,7 +39,7 @@ export default async function handler(req, res) {
   if (!(await activeMembership.json()).length) return res.status(403).json({ error: "Active administrator membership required" });
 
   if (req.method === "GET") {
-    const response = await fetch(`${supabaseUrl}/rest/v1/organizations?select=id,name,company_code,is_active,created_at,${SCHEDULE_FIELDS}&order=name.asc`, { headers });
+    const response = await fetch(`${supabaseUrl}/rest/v1/organizations?select=id,name,company_code,is_active,created_at,require_workplace_location,${SCHEDULE_FIELDS}&order=name.asc`, { headers });
     if (!response.ok) return res.status(502).json({ error: "Unable to list companies" });
     const today = todayKey();
     const companies = (await response.json()).map(company => {
@@ -49,6 +49,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ today, companies });
   }
 
+  if (req.method === "PATCH" && typeof req.body?.requireWorkplaceLocation === "boolean") return changeLocationRule(req, res, { supabaseUrl, headers });
   if (req.method === "PATCH") return changeSchedule(req, res, { supabaseUrl, headers, user });
   if (req.method === "DELETE") return cancelScheduleChange(req, res, { supabaseUrl, headers });
 
@@ -142,4 +143,18 @@ async function cancelScheduleChange(req, res, { supabaseUrl, headers }) {
     return res.status(409).json({ error: "That change has already started or no longer exists. Refresh the page." });
   }
   return res.status(200).json({ cancelled: true });
+}
+
+// Turns "Require workplace location to clock in" on or off for one company.
+async function changeLocationRule(req, res, { supabaseUrl, headers }) {
+  const companyId = req.body.companyId, required = req.body.requireWorkplaceLocation;
+  if (!UUID.test(companyId || "")) return res.status(400).json({ error: "Choose a company" });
+  const saved = await fetch(`${supabaseUrl}/rest/v1/organizations?id=eq.${encodeURIComponent(companyId)}&select=id,name,require_workplace_location`, {
+    method: "PATCH", headers: { ...headers, "Content-Type": "application/json", Prefer: "return=representation" },
+    body: JSON.stringify({ require_workplace_location: required })
+  });
+  if (!saved.ok) { console.error("Location rule change failed", { companyId, status: saved.status }); return res.status(502).json({ error: "Unable to change the location setting. Nothing was changed." }); }
+  const [company] = await saved.json();
+  if (!company) return res.status(404).json({ error: "Company not found" });
+  return res.status(200).json({ companyId: company.id, requireWorkplaceLocation: company.require_workplace_location });
 }

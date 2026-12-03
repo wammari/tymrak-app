@@ -24,9 +24,9 @@ function response() {
 function workWeek(employeeId) {
   const punches = [];
   const start = new Date(`${PERIOD.startKey}T12:00:00Z`);
-  for (let d = 0; punches.length < 10; d++) {
+  for (let d = (8 - start.getUTCDay()) % 7; punches.length < 10; d++) { // from the first Monday
     const day = new Date(start.getTime() + d * 86400000);
-    if (day.getUTCDay() === 0 || day.getUTCDay() === 6 || d < 1) continue;
+    if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
     const date = day.toISOString().slice(0, 10);
     punches.push({ id: `${employeeId}-${date}-in`, employee_id: employeeId, punch_type: "clock_in", punched_at: `${date}T13:00:00Z` },
       { id: `${employeeId}-${date}-out`, employee_id: employeeId, punch_type: "clock_out", punched_at: `${date}T23:00:00Z` });
