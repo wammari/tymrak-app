@@ -13,10 +13,11 @@ const PERIOD = previousPayPeriod(requestedPayPeriod(null, schedule), schedule);
 const json = (body, status = 200) => new PostgrestResponse(JSON.stringify(body), { status });
 const response = () => ({ statusCode: null, payload: null, setHeader() {}, status(c) { this.statusCode = c; return this; }, json(p) { this.payload = p; return this; } });
 
-// Ten-hour days (Toronto) on the first five weekdays after the period starts: 50 hours.
+// Ten-hour days (Toronto), Monday to Friday of the period's first full week: 50 hours in one
+// overtime week, whatever today's date (and so whichever period) the suite runs in.
 function workWeek(employeeId, days = 5) {
   const punches = [], start = new Date(`${PERIOD.startKey}T12:00:00Z`);
-  for (let d = 1; punches.length < days * 2; d++) {
+  for (let d = (8 - start.getUTCDay()) % 7; punches.length < days * 2; d++) {
     const day = new Date(start.getTime() + d * 86400000);
     if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
     const date = day.toISOString().slice(0, 10);

@@ -74,6 +74,24 @@ function scheduleChanger(company){
  });
  return form;
 }
+// "Require workplace location to clock in": on by default. Off lets the company's employees
+// clock in from anywhere without sharing their location (remote staff, the review demo).
+function locationSwitch(company){
+ const box=el("input",{type:"checkbox",checked:company.require_workplace_location!==false,disabled:!company.is_active});
+ box.style.cssText="width:auto;margin:0";
+ const note=el("span",{className:"schedule"});
+ const show=()=>{note.textContent=box.checked?"Employees must be inside an assigned workplace to clock in.":"Employees can clock in from anywhere; the app doesn't ask for their location."};
+ show();
+ box.addEventListener("change",async()=>{
+  const want=box.checked;
+  if(!want&&!confirm(`Turn off the location check for ${company.name}? Its employees will be able to clock in from anywhere, and TYMRAK won't check or record where they are.`)){box.checked=true;return}
+  box.disabled=true;
+  try{await request("PATCH",{companyId:company.id,requireWorkplaceLocation:want});company.require_workplace_location=want;message.textContent=`${company.name}: location check turned ${want?"on":"off"}.`}
+  catch(problem){box.checked=!want;message.textContent=problem.message}
+  finally{box.disabled=!company.is_active;show()}
+ });
+ return el("label",{className:"row",style:"margin-top:10px;font-weight:normal"},box,el("strong",{textContent:"Require workplace location to clock in"}),note);
+}
 function companyRow(company){
  const manage=el("button",{type:"button",textContent:"Manage "+company.name,disabled:!company.is_active});
  manage.addEventListener("click",()=>{const url=new URL("/manager.html",location.origin);url.searchParams.set("organization_id",company.id);location.assign(url.toString())});
@@ -82,7 +100,7 @@ function companyRow(company){
  teamButton.addEventListener("click",()=>{try{sessionStorage.setItem("tymrak-company-id",company.id)}catch{}location.assign("/team.html")});
  const row=el("div",{className:"row"},manage,teamButton,...(company.company_code?[el("span",{className:"schedule",textContent:`Code ${company.company_code}`,title:"New employees get usernames like "+company.company_code+"-1001"})]:[]),el("span",{className:"schedule",textContent:company.paySchedule.description}));
  if(!company.is_active)row.append(" (Inactive)");
- const li=el("li",{},row);
+ const li=el("li",{},row,locationSwitch(company));
  const waiting=company.paySchedule.upcomingChange;
  if(waiting){
   const cancel=el("button",{type:"button",className:"secondary",textContent:"Cancel change"});
