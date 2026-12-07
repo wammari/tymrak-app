@@ -567,6 +567,9 @@ const logoutButton =
 
 let employee = null;
 
+let locationRequired = true;
+let locationNoteText = "Location is checked when you clock in, clock out, or start/end a break. Allow browser location access. Your reported location must be inside an assigned workplace.";
+
 let currentStatus =
     "not_clocked_in";
 
@@ -960,6 +963,11 @@ async function loadTodaysPunches() {
     const data = response.body.punches;
     workTimeZone = response.body.timeZone;
     lastPunchId = response.body.lastPunch?.id || null;
+    // Some companies don't require a workplace location to clock in: then don't ask for it.
+    locationRequired = response.body.locationRequired !== false;
+    document.getElementById("locationNote").textContent = locationRequired
+        ? locationNoteText
+        : "Your company doesn't require a location to clock in, so TYMRAK won't ask for it.";
     currentStatus = determineStatus(response.body.lastPunch);
     // Phone app only: plan the clock-out / break reminders for this state.
     syncReminders({ status: currentStatus, punches: data || [], lastPunch: response.body.lastPunch, timeZone: workTimeZone });
@@ -1147,7 +1155,7 @@ async function loadEmployee() {
             return;
         }
 
-        punchClient = createPunchClient({request:punchRequest,storage:localStorage,captureLocation:capturePunchLocation,
+        punchClient = createPunchClient({request:punchRequest,storage:localStorage,captureLocation:() => locationRequired ? capturePunchLocation() : Promise.resolve(undefined),
             key:`tymrak-pending-punch:${deploymentConfiguration.supabaseUrl}:${employee.id}`,
             randomUUID:()=>crypto.randomUUID()});
         await loadTodaysPunches();
@@ -1204,7 +1212,7 @@ async function recordPunch(punchType, button) {
 }
 
 if (remindersPlugin()) {
-    document.getElementById("locationNote").textContent =
+    locationNoteText = document.getElementById("locationNote").textContent =
         "Location is checked only when you clock in, clock out, or start/end a break. Allow location for TYMRAK when your phone asks. You must be inside an assigned workplace.";
 }
 mountReminderSetting(document.getElementById("reminderSetting"), on => {

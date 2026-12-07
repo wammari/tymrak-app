@@ -213,3 +213,24 @@ test("the company list shows each company's current schedule and any waiting cha
  assert.equal(company.paySchedule.frequency,"semi_monthly");assert.equal(company.paySchedule.upcomingChange.id,4);
  assert.equal(company.pay_schedule_changes,undefined);assert.equal(response.body.today,todayKey());
 });
+test("the main administrator turns a company's location check off and on",async()=>{
+ configure();const writes=[];global.fetch=async(url,options={})=>{
+ if(String(url).includes("/auth/v1/user"))return json({id:ADMIN});
+ if(String(url).includes("/user_roles?"))return json([{organization_id:OTHER}]);
+ if(String(url).includes("is_active=eq.true&select=id"))return json([{id:OTHER}]);
+ if(String(url).includes("/organizations?id=eq.")&&options.method==="PATCH"){const body=JSON.parse(options.body);writes.push(body);return json([{id:OTHER,name:"QB testing",require_workplace_location:body.require_workplace_location}]);}
+ throw Error("unexpected request "+url);
+ };
+ for(const value of [false,true]){
+  const response=res();await handler({method:"PATCH",headers:{authorization:"Bearer token"},body:{companyId:OTHER,requireWorkplaceLocation:value}},response);
+  assert.equal(response.statusCode,200);assert.equal(response.body.requireWorkplaceLocation,value);
+ }
+ assert.deepEqual(writes,[{require_workplace_location:false},{require_workplace_location:true}],"only the one setting is written");
+ const bad=res();await handler({method:"PATCH",headers:{authorization:"Bearer token"},body:{companyId:"nope",requireWorkplaceLocation:false}},bad);
+ assert.equal(bad.statusCode,400);assert.equal(writes.length,2);
+});
+test("other people cannot change the location check",async()=>{
+ configure();let writes=0;global.fetch=async(url,options={})=>{if(options.method==="PATCH")writes++;return String(url).includes("/auth/v1/user")?json({id:OTHER}):json([])};
+ const response=res();await handler({method:"PATCH",headers:{authorization:"Bearer token"},body:{companyId:OTHER,requireWorkplaceLocation:false}},response);
+ assert.equal(response.statusCode,403);assert.equal(writes,0);
+});
