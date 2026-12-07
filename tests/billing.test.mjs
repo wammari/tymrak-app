@@ -1,0 +1,163 @@
+import "./_test-environment.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { Readable } from "node:stream";
+import { billingSummary, monthlyPriceCents, subscriptionFields, verifyStripeSignature } from "../api/_billing.js";
+import billing from "../api/billing.js";
+import webhook, { handleStripeEvent } from "../api/stripe-webhook.js";
+import { syncEmployeeCounts } from "../api/billing-sync.js";
+
+const ORG = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", USER = "33333333-3333-4333-8333-333333333333";
+const env = { ...process.env }, realFetch = global.fetch;
+test.afterEach(() => { global.fetch = realFetch; process.env = { ...env }; });
+const res = () => ({ statusCode: 0, body: null, headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } });
+const json = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
+function configure() { process.env.SUPABASE_URL = "https://example.supabase.co"; process.env.SUPABASE_SECRET_KEY = "sb_secret_test"; process.env.SITE_URL = "https://app.tymrak.com"; }
+
+test("prices follow the team size", () => {
+  assert.deepEqual([0, 1, 5, 6, 10, 11, 12, 20, 40].map(monthlyPriceCents), [1999, 1999, 1999, 2499, 2499, 2749, 2999, 4999, 9999]);
+});
+
+test("webhook signatures: Stripe's format, the right secret, and recent only", () => {
+  const secret = "whsec_test", body = '{"id":"evt_1"}', t = Math.floor(Date.now() / 1000);
+  const sig = crypto.createHmac("sha256", secret).update(`${t}.${body}`).digest("hex");
+  assert.equal(verifyStripeSignature(body, `t=${t},v1=${sig}`, secret), true);
+  assert.equal(verifyStripeSignature(body, `t=${t},v1=bad,v1=${sig}`, secret), true, "any matching v1");
+  assert.equal(verifyStripeSignature(body + " ", `t=${t},v1=${sig}`, secret), false, "body changed");
+  assert.equal(verifyStripeSignature(body, `t=${t},v1=${sig}`, "whsec_other"), false);
+  assert.equal(verifyStripeSignature(body, `t=${t - 600},v1=${crypto.createHmac("sha256", secret).update(`${t - 600}.${body}`).digest("hex")}`, secret), false, "too old");
+  assert.equal(verifyStripeSignature(body, undefined, secret), false);assert.equal(verifyStripeSignature(body, `t=${t},v1=${sig}`, ""), false);
+});
+
+test("billing summary: trial, trial over, subscribed, failed payment, complimentary", () => {
+  const now = new Date("2026-12-10T12:00:00Z"), company = { created_at: "2026-12-01T12:00:00Z" };
+  const trial = billingSummary(null, company, 7, now);
+  assert.equal(trial.trialDaysLeft, 5); assert.equal(trial.monthlyCents, 2499); assert.equal(trial.needsAction, false); assert.equal(trial.trialOver, false);
+  assert.equal(billingSummary(null, company, 7, new Date("2026-12-13T12:00:00Z")).needsAction, true, "3 days left");
+  assert.equal(billingSummary(null, company, 7, new Date("2026-12-20T12:00:00Z")).trialOver, true);
+  const sub = billingSummary({ status: "active", stripe_subscription_id: "sub_1" }, company, 7, new Date("2027-02-01"));
+  assert.equal(sub.subscribed, true); assert.equal(sub.trialOver, false); assert.equal(sub.needsAction, false);
+  assert.equal(billingSummary({ status: "past_due", stripe_subscription_id: "sub_1" }, company, 7, now).needsAction, true);
+  const comp = billingSummary({ status: "complimentary" }, company, 7, new Date("2030-01-01"));
+  assert.equal(comp.complimentary, true); assert.equal(comp.trialOver, false); assert.equal(comp.needsAction, false);
+});
+
+test("Stripe subscriptions map to stored fields (old and new Stripe API shapes)", () => {
+  const f = subscriptionFields({ id: "sub_1", customer: "cus_1", status: "incomplete_expired", cancel_at_period_end: true, trial_end: 1798000000,
+    items: { data: [{ id: "si_1", quantity: 7, current_period_end: 1799000000 }] } });
+  assert.deepEqual(f, { status: "canceled", stripe_subscription_id: "sub_1", stripe_customer_id: "cus_1", stripe_item_id: "si_1", billed_employees: 7,
+    current_period_end: new Date(1799000000e3).toISOString(), cancel_at_period_end: true, trial_ends_at: new Date(1798000000e3).toISOString() });
+  assert.equal(subscriptionFields({ id: "s", customer: { id: "c" }, status: "active", current_period_end: 1799000000, items: { data: [] } }).current_period_end, new Date(1799000000e3).toISOString());
+});
+
+// Fake Supabase (auth + REST) and Stripe for the billing endpoint.
+function fakeServices({ role = "admin", billingRow = null, employees = 7, created = new Date(Date.now() - 3 * 86400000).toISOString() } = {}) {
+  const calls = { stripe: [], saved: [] };
+  global.fetch = async (url, init = {}) => {
+    url = String(url);
+    if (url.includes("/auth/v1/user")) return json({ id: USER, email: "owner@example.com" });
+    if (url.includes("/rest/v1/user_roles")) return json([{ role, organization_id: ORG, organization: { name: "Demo", is_active: true } }]);
+    if (url.includes("/rpc/manager_employee_scope")) return json({ employeeIds: [] });
+    if (url.includes("/rest/v1/organizations")) return json([{ id: ORG, name: "Demo", created_at: created }]);
+    if (url.includes("/rest/v1/company_billing") && init.method === "POST") { calls.saved.push(JSON.parse(init.body)); return { ok: true, status: 201, json: async () => null }; }
+    if (url.includes("/rest/v1/company_billing")) return json(billingRow ? [billingRow] : []);
+    if (url.includes("/rest/v1/employees")) return json(Array.from({ length: employees }, (_, i) => ({ id: String(i) })));
+    if (url.startsWith("https://api.stripe.com/v1/")) {
+      const path = url.slice("https://api.stripe.com/v1/".length), body = init.body ? Object.fromEntries(new URLSearchParams(init.body)) : null;
+      calls.stripe.push({ path, method: init.method || "GET", body, auth: init.headers?.Authorization });
+      if (path.startsWith("prices?")) return json({ data: [] });
+      if (path === "prices") return json({ id: "price_new" });
+      if (path === "customers") return json({ id: "cus_new" });
+      if (path === "checkout/sessions") return json({ url: "https://checkout.stripe.com/c/pay/cs_test" });
+      if (path === "billing_portal/sessions") return json({ url: "https://billing.stripe.com/p/session/test" });
+    }
+    throw new Error("unexpected " + url);
+  };
+  return calls;
+}
+const call = async (method, body) => { const r = res(); await billing({ method, body, headers: { authorization: "Bearer token" } }, r); return r; };
+
+test("only company admins see or change billing", async () => {
+  configure(); fakeServices({ role: "manager" });
+  assert.equal((await call("GET")).statusCode, 403);
+});
+test("admins see their plan; subscribing opens Stripe Checkout with the remaining trial and the employee count", async () => {
+  configure(); process.env.STRIPE_SECRET_KEY = "sk_test_x"; const calls = fakeServices({ employees: 12 });
+  const status = await call("GET");
+  assert.equal(status.statusCode, 200); assert.equal(status.body.employees, 12); assert.equal(status.body.monthlyCents, 2999); assert.equal(status.body.status, "trialing"); assert.equal(status.body.trialDaysLeft, 11);
+  const r = await call("POST", { action: "checkout" });
+  assert.equal(r.statusCode, 200); assert.equal(r.body.url, "https://checkout.stripe.com/c/pay/cs_test");
+  const price = calls.stripe.find(c => c.path === "prices");
+  assert.equal(price.body["tiers[0][flat_amount]"], "1999"); assert.equal(price.body["tiers[1][flat_amount]"], "500"); assert.equal(price.body["tiers[2][unit_amount]"], "250"); assert.equal(price.body.currency, "cad");
+  const session = calls.stripe.find(c => c.path === "checkout/sessions").body;
+  assert.equal(session.mode, "subscription"); assert.equal(session.customer, "cus_new"); assert.equal(session.client_reference_id, ORG);
+  assert.equal(session["line_items[0][price]"], "price_new"); assert.equal(session["line_items[0][quantity]"], "12");
+  assert.ok(Number(session["subscription_data[trial_end]"]) > Date.now() / 1000 + 10 * 86400, "rest of the trial is kept");
+  assert.equal(session.success_url, "https://app.tymrak.com/billing.html?subscribed=1");
+  assert.ok(calls.stripe.every(c => c.auth === "Bearer sk_test_x"));
+  assert.equal(calls.saved[0].stripe_customer_id, "cus_new");
+});
+test("complimentary companies have nothing to pay; without Stripe keys nothing is attempted", async () => {
+  configure(); process.env.STRIPE_SECRET_KEY = "sk_test_x"; let calls = fakeServices({ billingRow: { status: "complimentary" } });
+  assert.equal((await call("POST", { action: "checkout" })).statusCode, 409); assert.equal(calls.stripe.length, 0);
+  delete process.env.STRIPE_SECRET_KEY; calls = fakeServices();
+  const r = await call("POST", { action: "checkout" }); assert.equal(r.statusCode, 503); assert.equal(calls.stripe.length, 0);
+  assert.equal((await call("GET")).body.stripeReady, false);
+});
+test("subscribed admins open the Stripe billing portal", async () => {
+  configure(); process.env.STRIPE_SECRET_KEY = "sk_test_x"; const calls = fakeServices({ billingRow: { status: "active", stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1" } });
+  assert.equal((await call("POST", { action: "checkout" })).statusCode, 409, "no second subscription");
+  const r = await call("POST", { action: "portal" }); assert.equal(r.body.url, "https://billing.stripe.com/p/session/test");
+  assert.equal(calls.stripe.at(-1).body.customer, "cus_1");
+});
+
+test("the webhook refuses unsigned requests and handles each event once", async () => {
+  configure(); process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+  const event = { id: "evt_1", type: "customer.subscription.updated", data: { object: { id: "sub_1", customer: "cus_1", status: "past_due", metadata: { organization_id: ORG }, items: { data: [{ id: "si_1", quantity: 7 }] } } } };
+  const raw = JSON.stringify(event), t = Math.floor(Date.now() / 1000), sig = crypto.createHmac("sha256", "whsec_test").update(`${t}.${raw}`).digest("hex");
+  const saved = [], seen = new Set();
+  global.fetch = async (url, init = {}) => { url = String(url);
+    if (url.includes("stripe_events?id=eq.")) return json(seen.has("evt_1") ? [{ id: "evt_1" }] : []);
+    if (url.includes("stripe_events")) { seen.add(JSON.parse(init.body).id); return { ok: true, status: 201, json: async () => null }; }
+    if (url.includes("company_billing") && init.method === "POST") { saved.push(JSON.parse(init.body)); return { ok: true, status: 201, json: async () => null }; }
+    if (url.includes("company_billing")) return json([{ status: "active", stripe_subscription_id: "sub_1" }]);
+    throw new Error("unexpected " + url); };
+  const send = async signature => { const req = Readable.from([raw]); req.method = "POST"; req.headers = { "stripe-signature": signature }; const r = res(); await webhook(req, r); return r; };
+  assert.equal((await send(`t=${t},v1=${"0".repeat(64)}`)).statusCode, 400); assert.equal(saved.length, 0);
+  assert.equal((await send(`t=${t},v1=${sig}`)).body.outcome, "updated"); assert.equal(saved[0].status, "past_due");
+  assert.equal((await send(`t=${t},v1=${sig}`)).body.duplicate, true); assert.equal(saved.length, 1);
+});
+test("checkout completion links the subscription; complimentary companies and unknown events are left alone", async () => {
+  configure(); const saved = [];
+  global.fetch = async (url, init = {}) => { url = String(url);
+    if (url.includes("company_billing") && init.method === "POST") { saved.push(JSON.parse(init.body)); return { ok: true, status: 201, json: async () => null }; }
+    if (url.includes("company_billing")) return json([{ status: "complimentary" }]);
+    throw new Error("unexpected " + url); };
+  const stripeApi = async path => ({ id: "sub_9", customer: "cus_9", status: "trialing", trial_end: 1798000000, metadata: { organization_id: ORG }, items: { data: [{ id: "si_9", quantity: 3 }] }, path });
+  assert.equal(await handleStripeEvent({ supabaseUrl: "https://example.supabase.co", secretKey: "sb_secret_test" }, { type: "checkout.session.completed", data: { object: { mode: "subscription", client_reference_id: ORG, subscription: "sub_9" } } }, { stripeApi }), "subscribed");
+  assert.equal(saved[0].stripe_subscription_id, "sub_9"); assert.equal(saved[0].status, "trialing"); assert.equal(saved[0].billed_employees, 3);
+  assert.equal(await handleStripeEvent({ supabaseUrl: "https://example.supabase.co", secretKey: "sb_secret_test" }, { type: "customer.subscription.updated", data: { object: { id: "sub_9", status: "active", metadata: { organization_id: ORG } } } }), "ignored");
+  assert.equal(await handleStripeEvent({}, { type: "invoice.paid", data: { object: {} } }), "ignored"); assert.equal(saved.length, 1);
+});
+test("the daily sync bills the current number of active employees from the next invoice", async () => {
+  configure(); const updates = [], saved = [];
+  global.fetch = async (url, init = {}) => { url = String(url);
+    if (url.includes("company_billing?stripe_subscription_id")) return json([{ organization_id: ORG, stripe_subscription_id: "sub_1", stripe_item_id: "si_1", billed_employees: 7 }, { organization_id: USER, stripe_subscription_id: "sub_2", stripe_item_id: "si_2", billed_employees: 4 }]);
+    if (url.includes("employees?organization_id=eq." + ORG)) return json(Array(9).fill({}));
+    if (url.includes("employees?organization_id=eq." + USER)) return json(Array(4).fill({}));
+    if (url.includes("company_billing") && init.method === "POST") { saved.push(JSON.parse(init.body)); return { ok: true, status: 201, json: async () => null }; }
+    throw new Error("unexpected " + url); };
+  const summary = await syncEmployeeCounts({ supabaseUrl: "https://example.supabase.co", secretKey: "sb_secret_test" }, { stripeApi: async (path, opts) => updates.push({ path, ...opts.body }) });
+  assert.deepEqual(summary, { subscriptions: 2, changed: 1, failed: 0 });
+  assert.deepEqual(updates, [{ path: "subscription_items/si_1", quantity: 9, proration_behavior: "none" }]);
+  assert.equal(saved[0].billed_employees, 9);
+});
+test("the employee-count sync runs daily and only for Vercel's scheduler", async () => {
+  const fs = await import("node:fs");
+  const config = JSON.parse(fs.readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+  assert.deepEqual(config.crons.find(c => c.path === "/api/billing-sync"), { path: "/api/billing-sync", schedule: "0 10 * * *" });
+  const { default: sync } = await import("../api/billing-sync.js");
+  process.env.CRON_SECRET = "a-long-cron-secret-value"; global.fetch = () => { throw new Error("no network"); };
+  const r = res(); await sync({ headers: { authorization: "Bearer wrong" } }, r); assert.equal(r.statusCode, 401);
+});

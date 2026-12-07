@@ -122,7 +122,7 @@ test("only Vercel's scheduler (with the secret) can run it", async () => {
 
 test("it runs once a day from vercel.json, and the email is safe", () => {
   const config = JSON.parse(fs.readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
-  assert.deepEqual(config.crons, [{ path: "/api/missed-punch-reminders", schedule: "0 11 * * *" }]);
+  assert.deepEqual(config.crons.find(c => c.path === "/api/missed-punch-reminders"), { path: "/api/missed-punch-reminders", schedule: "0 11 * * *" });
   const mail = missedPunchesEmail({ companyName: "A&B <Shop>", siteUrl: "https://app.tymrak.com", currentPeriodStart: "2026-11-16",
     issues: [{ name: "<i>Ana</i>", date: "2026-11-17", problem: "Clocked in at 9:00 a.m., no clock-out", periodStart: "2026-11-16", periodEnd: "2026-11-30" }] });
   assert.match(mail.html, /A&amp;B &lt;Shop&gt;/);
