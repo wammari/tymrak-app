@@ -27,5 +27,6 @@
   "backgroundColor": "#fff9f0",
   "ios": {
     "contentInset": "always"
-  }
+  },
+  "appendUserAgent": "TYMRAK-App"
 }

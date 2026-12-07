@@ -12,7 +12,7 @@ test("in the phone app, clock-in uses the phone's own location permission", asyn
   const original = globalThis.Capacitor;
   globalThis.Capacitor = { isNativePlatform: () => true, Plugins: { Geolocation: plugin } };
   try {
-    assert.deepEqual(await capturePunchLocation(), { latitude: 43.6, longitude: -79.4, accuracyMetres: 8, capturedAt: 1234 });
+    assert.deepEqual(await capturePunchLocation(), { latitude: 43.6, longitude: -79.4, accuracyMetres: 8, capturedAt: 1234, touchPoints: Number(globalThis.navigator?.maxTouchPoints) || 0 });
     assert.deepEqual(calls, [{ enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }]);
     plugin.getCurrentPosition = async () => { throw new Error("Location permission was denied"); };
     await assert.rejects(capturePunchLocation(), /Settings, choose TYMRAK, then Location/);
@@ -24,7 +24,7 @@ test("on the website nothing changes", async () => {
   globalThis.Capacitor = { isNativePlatform: () => false, Plugins: { Geolocation: { getCurrentPosition() { throw new Error("must not be used"); } } } };
   try {
     const browser = { getCurrentPosition(ok) { ok({ coords: { latitude: 1, longitude: 2, accuracy: 3 }, timestamp: 4 }); } };
-    assert.deepEqual(await capturePunchLocation(browser), { latitude: 1, longitude: 2, accuracyMetres: 3, capturedAt: 4 });
+    assert.deepEqual(await capturePunchLocation(browser), { latitude: 1, longitude: 2, accuracyMetres: 3, capturedAt: 4, touchPoints: Number(globalThis.navigator?.maxTouchPoints) || 0 });
     await assert.rejects(capturePunchLocation({ getCurrentPosition(ok, fail) { fail({ code: 1 }); } }), /browser settings/);
   } finally { if (original === undefined) delete globalThis.Capacitor; else globalThis.Capacitor = original; }
 });

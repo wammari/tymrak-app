@@ -17,7 +17,7 @@ export const API_BASE = process.env.TYMRAK_API_BASE || "https://app.tymrak.com";
 export const PAGES = ["login.html", "password-recovery.html", "reset-password.html", "employee.html", "timecard.html", "manager-login.html", "manager-mobile.html"];
 export const FILES = [
   "tymrak-theme.css", "api-base.js", "password-toggle.js", "support.js", "supabase-config.js", "supabase-js.bundle.js",
-  "account-deletion-ui.js", "employee-business.js", "geolocation.js", "punch-client.js", "pay-periods.js",
+  "account-deletion-ui.js", "employee-business.js", "geolocation.js", "punch-location.js", "punch-client.js", "pay-periods.js",
   "timecard-calculation.js", "native-reminders.js", "tymrak-logo.png"
 ];
 

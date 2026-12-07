@@ -14,7 +14,9 @@ export function nativeGeolocation(scope = globalThis) {
   return plugin && typeof plugin.getCurrentPosition === 'function' ? plugin : null;
 }
 
-const toLocation = position => ({ latitude: position.coords.latitude, longitude: position.coords.longitude, accuracyMetres: position.coords.accuracy, capturedAt: position.timestamp });
+// touchPoints tells the server a touch screen (iPad, phone) from a computer; iPads report themselves as Macs.
+const toLocation = position => ({ latitude: position.coords.latitude, longitude: position.coords.longitude, accuracyMetres: position.coords.accuracy, capturedAt: position.timestamp,
+  touchPoints: Number(globalThis.navigator?.maxTouchPoints) || 0 });
 
 export function nativeLocationMessage(error) {
   const text = `${error?.code || ''} ${error?.message || error || ''}`.toLowerCase();

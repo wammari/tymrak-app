@@ -12,7 +12,7 @@ const body=()=>({requestId:crypto.randomUUID(),punchType:'clock_in',expectedLast
 test('API trusts only verified Auth ID and strips employee and timestamp input',async()=>{
  setup();let calls=0;global.fetch=async(url,init)=>{
   if(calls++===0) return Response.json({id:user});
-  assert.deepEqual(JSON.parse(init.body),{p_auth_user_id:user,p_punch_type:'clock_in',p_request_id:b.requestId,p_expected_last_id:null,p_location:null});
+  assert.deepEqual(JSON.parse(init.body),{p_auth_user_id:user,p_punch_type:'clock_in',p_request_id:b.requestId,p_expected_last_id:null,p_location:null,p_context:{}});
   assert.equal(init.headers.Authorization,undefined);return Response.json({success:true});
  };const b=body(),r=res();await handler(req(b),r);assert.equal(r.code,200);
 });
@@ -101,4 +101,26 @@ test('geofence failures are reported safely without claiming a completed punch',
   assert.match(response.body.error,message);
   assert.equal(response.body.success,undefined);
  }
+});
+
+test('the server adds connection details from Vercel, never from the request body',async()=>{
+ setup();let sent;global.fetch=async(url,init)=>{if(!init?.body)return Response.json({id:user});sent=JSON.parse(init.body);return Response.json({success:true});};
+ const b={...body(),context:{ip:'1.1.1.1'},location:{latitude:43.65,longitude:-79.38,accuracyMetres:10,capturedAt:Date.now(),touchPoints:0}};
+ const r=res();await handler({method:'POST',body:b,headers:{authorization:'Bearer session','x-real-ip':'203.0.113.9','x-forwarded-for':'198.51.100.1, 10.0.0.1',
+  'x-vercel-ip-latitude':'43.7','x-vercel-ip-longitude':'-79.4','x-vercel-ip-city':'Qu%C3%A9bec','user-agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15'}},r);
+ assert.equal(r.code,200);
+ assert.deepEqual(sent.p_context,{ip:'203.0.113.9',networkLatitude:43.7,networkLongitude:-79.4,networkCity:'Québec',device:'computer_browser',userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15'});
+});
+test('device kinds: app, phone, iPad and computer',async()=>{
+ const {deviceKind}=await import('../api/_punch-context.js');
+ assert.equal(deviceKind('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 TYMRAK-App'),'app');
+ assert.equal(deviceKind('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36'),'phone_browser');
+ assert.equal(deviceKind('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15',5),'phone_browser','iPad');
+ assert.equal(deviceKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36',0),'computer_browser');
+ assert.equal(deviceKind(''),null);
+});
+test('outside the workplace connection gets a clear message',async()=>{
+ setup();global.fetch=async(url,init)=>init?.body?Response.json({error:'outside_network'}):Response.json({id:user});
+ const r=res();await handler(req({...body(),location:{latitude:1,longitude:1,accuracyMetres:5,capturedAt:1}}),r);
+ assert.equal(r.code,409);assert.equal(r.body.code,'outside_network');assert.match(r.body.error,/Wi-Fi/);
 });

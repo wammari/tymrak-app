@@ -1,8 +1,9 @@
+import {networkFor} from './workplace-network.js';
 import {createAddressSearch} from './workplace-search.js';
 import {loadSupabaseConfiguration} from './supabase-config.js';
 import {loadLeaflet,createWorkplaceMap} from './workplace-map.js';
 import {createClient} from '/supabase-js.bundle.js';
-const $=id=>document.getElementById(id);let client,workplaces=[],employees=[],editing=null,mapPicker=null;const selectedCompanyId=sessionStorage.getItem('tymrak-company-id');
+const $=id=>document.getElementById(id);let client,workplaces=[],employees=[],editing=null,mapPicker=null,yourAddress=null;const selectedCompanyId=sessionStorage.getItem('tymrak-company-id');
 function message(text){$('message').textContent=text;}
 async function request(url,method='GET',body){
  const {data:{session}}=await client.auth.getSession();if(!session)throw new Error('Sign in with your manager account first.');
@@ -12,13 +13,13 @@ async function request(url,method='GET',body){
 let searchVersion=0;const searchAddress=createAddressSearch();
 function clearSearch(){searchVersion++;$('addressResults').replaceChildren();$('searchStatus').textContent='';}
 $('address').addEventListener('input',clearSearch);
-function edit(w){clearSearch();editing=w?.id||null;$('title').textContent=w?'Edit workplace':'Add workplace';$('name').value=w?.name||'';$('address').value=w?.address||'';$('latitude').value=w?.latitude??'';$('longitude').value=w?.longitude??'';$('radius').value=w?.radius_metres??50;$('active').checked=w?.is_active??true;
+function edit(w){clearSearch();editing=w?.id||null;$('title').textContent=w?'Edit workplace':'Add workplace';$('name').value=w?.name||'';$('address').value=w?.address||'';$('latitude').value=w?.latitude??'';$('longitude').value=w?.longitude??'';$('radius').value=w?.radius_metres??50;$('active').checked=w?.is_active??true;$('networks').value=(w?.allowed_networks||[]).join('\n');
  if(w)mapPicker?.setPosition(w.latitude,w.longitude);else mapPicker?.clearSelection();
  const assigned=new Set(w?.employee_ids||[]);$('employees').replaceChildren();
  for(const e of employees){const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.value=e.id;box.checked=assigned.has(e.id);label.append(box,document.createTextNode(` ${e.first_name} ${e.last_name}${e.is_active?'':' (inactive)'}`));$('employees').append(label);}
 }
 function render(){const list=$('list');list.replaceChildren();if(!workplaces.length)list.textContent='No workplaces configured yet.';
- for(const w of workplaces){const row=document.createElement('p'),button=document.createElement('button');row.append(document.createTextNode(`${w.name} — ${w.is_active?'Active':'Inactive'} · ${w.radius_metres} m · ${w.employee_ids.length} assigned `));button.textContent='Edit';button.type='button';button.addEventListener('click',()=>edit(w));row.append(button);list.append(row);}
+ for(const w of workplaces){const row=document.createElement('p'),button=document.createElement('button');row.append(document.createTextNode(`${w.name} — ${w.is_active?'Active':'Inactive'} · ${w.radius_metres} m${(w.allowed_networks||[]).length?' · Wi-Fi rule on':''} · ${w.employee_ids.length} assigned `));button.textContent='Edit';button.type='button';button.addEventListener('click',()=>edit(w));row.append(button);list.append(row);}
 }
 async function ensureMap(){
  if(mapPicker)return mapPicker;
@@ -45,8 +46,12 @@ $('searchAddress').addEventListener('click',async()=>{
 for(const id of ['latitude','longitude'])$(id).addEventListener('change',()=>{if($('latitude').value!==''&&$('longitude').value!=='')mapPicker?.setPosition(Number($('latitude').value),Number($('longitude').value));});
 $('radius').addEventListener('input',()=>mapPicker?.updateRadius());
 $('new').addEventListener('click',()=>edit(null));
+$('useConnection').addEventListener('click',()=>{const net=networkFor(yourAddress);
+ if(!net){$('connectionNote').textContent='Your connection\'s address could not be found. Reload the page and try again.';return;}
+ const lines=$('networks').value.split(/[\s,]+/).filter(Boolean);if(!lines.includes(net))lines.push(net);$('networks').value=lines.join('\n');
+ $('connectionNote').textContent=`Added ${net}. Save the workplace to turn the Wi-Fi rule on.`;});
 $('form').addEventListener('submit',async event=>{event.preventDefault();$('save').disabled=true;message('Saving…');try{
- const body={id:editing,name:$('name').value,address:$('address').value,latitude:Number($('latitude').value),longitude:Number($('longitude').value),radiusMetres:Number($('radius').value),isActive:$('active').checked,employeeIds:[...$('employees').querySelectorAll('input:checked')].map(e=>e.value)};
- workplaces=(await request('/api/manager-workplaces','POST',body)).workplaces;render();edit(workplaces.find(w=>w.id===editing)||null);message('Workplace and assignments saved.');
+ const body={id:editing,name:$('name').value,address:$('address').value,latitude:Number($('latitude').value),longitude:Number($('longitude').value),radiusMetres:Number($('radius').value),isActive:$('active').checked,allowedNetworks:$('networks').value.split(/[\s,]+/).map(n=>n.trim()).filter(Boolean),employeeIds:[...$('employees').querySelectorAll('input:checked')].map(e=>e.value)};
+ const saved=await request('/api/manager-workplaces','POST',body);workplaces=saved.workplaces;yourAddress=saved.yourAddress||yourAddress;render();edit(workplaces.find(w=>w.id===editing)||null);message('Workplace and assignments saved.');
  }catch(error){message(error.message);}finally{$('save').disabled=false;}});
-try{const config=await loadSupabaseConfiguration();client=createClient(config.supabaseUrl,config.supabasePublishableKey);const membership=await request('/api/manager-session');if(!membership.authorized||!membership.organizationId)throw new Error('Select your company in the manager portal first.');const [w,e]=await Promise.all([request('/api/manager-workplaces'),request('/api/employees')]);workplaces=w.workplaces;employees=e.employees;render();edit(null);$('app').hidden=false;message('Configure workplaces before enabling the geofenced release.');}catch(error){message(error.message);}
+try{const config=await loadSupabaseConfiguration();client=createClient(config.supabaseUrl,config.supabasePublishableKey);const membership=await request('/api/manager-session');if(!membership.authorized||!membership.organizationId)throw new Error('Select your company in the manager portal first.');const [w,e]=await Promise.all([request('/api/manager-workplaces'),request('/api/employees')]);workplaces=w.workplaces;yourAddress=w.yourAddress||null;employees=e.employees;render();edit(null);$('app').hidden=false;message('Configure workplaces before enabling the geofenced release.');}catch(error){message(error.message);}
