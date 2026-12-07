@@ -20,6 +20,20 @@ export async function handleStripeEvent(configuration, event, { stripeApi = stri
     await saveBilling(configuration, org, subscriptionFields(subscription));
     return "subscribed";
   }
+  // A payment succeeded or failed: refresh the subscription from Stripe so the status
+  // (active / payment failed) is current right away. Stripe's own emails tell the customer.
+  if (["invoice.paid", "invoice.payment_failed"].includes(event.type)) {
+    const subscriptionId = object.parent?.subscription_details?.subscription || object.subscription;
+    const id = typeof subscriptionId === "string" ? subscriptionId : subscriptionId?.id;
+    if (!id) return "ignored";
+    const subscription = await stripeApi(`subscriptions/${id}`);
+    const org = subscription.metadata?.organization_id;
+    if (!isUuid(org)) return "ignored";
+    const [row] = await db(configuration, `company_billing?organization_id=eq.${org}&select=status,stripe_subscription_id`);
+    if (row?.status === "complimentary" || (row?.stripe_subscription_id && row.stripe_subscription_id !== subscription.id)) return "ignored";
+    await saveBilling(configuration, org, subscriptionFields(subscription));
+    return event.type === "invoice.paid" ? "paid" : "payment_failed";
+  }
   if (subscriptionEvent) {
     const org = object.metadata?.organization_id;
     if (!isUuid(org)) return "ignored";

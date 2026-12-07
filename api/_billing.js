@@ -54,6 +54,29 @@ export async function tymrakPrice(key) {
   return created.id;
 }
 
+// The billing portal TYMRAK opens for admins: card, billing details, invoices, and cancelling
+// at the end of the paid month. Plan and quantity changes stay off: the employee count sets
+// the quantity. Created once (found again by its metadata).
+export const PORTAL_TAG = "tymrak_portal_v1";
+export async function tymrakPortalConfiguration(key, returnUrl) {
+  const found = await stripe("billing_portal/configurations?active=true&limit=100", { key });
+  const existing = (found.data || []).find(c => c.metadata?.tymrak === PORTAL_TAG);
+  if (existing) return existing.id;
+  const created = await stripe("billing_portal/configurations", { method: "POST", key, idempotencyKey: `create-${PORTAL_TAG}`, body: {
+    business_profile: { headline: "Manage your TYMRAK subscription" },
+    default_return_url: returnUrl,
+    features: {
+      invoice_history: { enabled: true },
+      payment_method_update: { enabled: true },
+      customer_update: { enabled: true, allowed_updates: ["email", "address", "name"] },
+      subscription_cancel: { enabled: true, mode: "at_period_end", cancellation_reason: { enabled: true, options: ["too_expensive", "missing_features", "switched_service", "unused", "other"] } },
+      subscription_update: { enabled: false }
+    },
+    metadata: { tymrak: PORTAL_TAG }
+  } });
+  return created.id;
+}
+
 // --- Webhook signatures (Stripe-Signature: t=...,v1=...).
 export function verifyStripeSignature(rawBody, header, secret, now = Date.now(), toleranceSeconds = 300) {
   if (!secret || typeof header !== "string") return false;

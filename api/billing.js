@@ -1,6 +1,6 @@
 import { requireManager } from "./_manager-auth.js";
 import { getSiteUrl } from "./_deployment-config.js";
-import { TRIAL_DAYS, activeEmployeeCount, billingSummary, db, saveBilling, stripe, tymrakPrice } from "./_billing.js";
+import { TRIAL_DAYS, activeEmployeeCount, billingSummary, db, saveBilling, stripe, tymrakPortalConfiguration, tymrakPrice } from "./_billing.js";
 
 // Billing for the selected company. Company admins only (managers don't see or change billing).
 //   GET                      plan, price, trial and subscription state
@@ -26,7 +26,8 @@ export default async function handler(req, res) {
     const site = getSiteUrl();
     if (action === "portal") {
       if (!row?.stripe_customer_id) return res.status(409).json({ error: "Subscribe first; then you can manage billing here." });
-      const portal = await stripe("billing_portal/sessions", { method: "POST", body: { customer: row.stripe_customer_id, return_url: `${site}/billing.html` } });
+      const configuration_id = await tymrakPortalConfiguration(undefined, `${site}/billing.html`);
+      const portal = await stripe("billing_portal/sessions", { method: "POST", body: { customer: row.stripe_customer_id, configuration: configuration_id, return_url: `${site}/billing.html` } });
       return res.status(200).json({ url: portal.url });
     }
     if (action !== "checkout") return res.status(400).json({ error: "Unknown billing action" });
@@ -45,7 +46,7 @@ export default async function handler(req, res) {
     const session = await stripe("checkout/sessions", { method: "POST", body: {
       mode: "subscription", customer, client_reference_id: org,
       line_items: [{ price, quantity: Math.max(1, employees) }],
-      subscription_data: { metadata: { organization_id: org }, ...(keepTrial ? { trial_end: trialEnd } : {}) },
+      subscription_data: { metadata: { organization_id: org }, billing_mode: { type: "flexible" }, ...(keepTrial ? { trial_end: trialEnd } : {}) },
       metadata: { organization_id: org },
       billing_address_collection: "required", customer_update: { address: "auto", name: "auto" },
       ...(process.env.STRIPE_AUTOMATIC_TAX === "true" ? { automatic_tax: { enabled: true } } : {}),

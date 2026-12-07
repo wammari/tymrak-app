@@ -70,6 +70,8 @@ function fakeServices({ role = "admin", billingRow = null, employees = 7, create
       if (path === "prices") return json({ id: "price_new" });
       if (path === "customers") return json({ id: "cus_new" });
       if (path === "checkout/sessions") return json({ url: "https://checkout.stripe.com/c/pay/cs_test" });
+      if (path.startsWith("billing_portal/configurations?")) return json({ data: [{ id: "bpc_other", metadata: {} }] });
+      if (path === "billing_portal/configurations") return json({ id: "bpc_tymrak" });
       if (path === "billing_portal/sessions") return json({ url: "https://billing.stripe.com/p/session/test" });
     }
     throw new Error("unexpected " + url);
@@ -95,6 +97,7 @@ test("admins see their plan; subscribing opens Stripe Checkout with the remainin
   assert.equal(session["line_items[0][price]"], "price_new"); assert.equal(session["line_items[0][quantity]"], "12");
   assert.ok(Number(session["subscription_data[trial_end]"]) > Date.now() / 1000 + 10 * 86400, "rest of the trial is kept");
   assert.equal(session.success_url, "https://app.tymrak.com/billing.html?subscribed=1");
+  assert.equal(session["subscription_data[billing_mode][type]"], "flexible");
   assert.ok(calls.stripe.every(c => c.auth === "Bearer sk_test_x"));
   assert.equal(calls.saved[0].stripe_customer_id, "cus_new");
 });
@@ -109,7 +112,13 @@ test("subscribed admins open the Stripe billing portal", async () => {
   configure(); process.env.STRIPE_SECRET_KEY = "sk_test_x"; const calls = fakeServices({ billingRow: { status: "active", stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1" } });
   assert.equal((await call("POST", { action: "checkout" })).statusCode, 409, "no second subscription");
   const r = await call("POST", { action: "portal" }); assert.equal(r.body.url, "https://billing.stripe.com/p/session/test");
-  assert.equal(calls.stripe.at(-1).body.customer, "cus_1");
+  const session = calls.stripe.at(-1).body;
+  assert.equal(session.customer, "cus_1"); assert.equal(session.configuration, "bpc_tymrak");
+  const config = calls.stripe.find(c => c.path === "billing_portal/configurations").body;
+  assert.equal(config["features[subscription_cancel][mode]"], "at_period_end", "cancelling keeps access to the end of the paid month");
+  assert.equal(config["features[subscription_update][enabled]"], "false", "quantity follows the employee count, not the portal");
+  assert.equal(config["features[payment_method_update][enabled]"], "true"); assert.equal(config["features[invoice_history][enabled]"], "true");
+  assert.equal(config["metadata[tymrak]"], "tymrak_portal_v1");
 });
 
 test("the webhook refuses unsigned requests and handles each event once", async () => {
@@ -160,4 +169,22 @@ test("the employee-count sync runs daily and only for Vercel's scheduler", async
   const { default: sync } = await import("../api/billing-sync.js");
   process.env.CRON_SECRET = "a-long-cron-secret-value"; global.fetch = () => { throw new Error("no network"); };
   const r = res(); await sync({ headers: { authorization: "Bearer wrong" } }, r); assert.equal(r.statusCode, 401);
+});
+
+test("payment succeeded or failed: the subscription status is refreshed from Stripe", async () => {
+  configure(); const saved = []; let row = { status: "active", stripe_subscription_id: "sub_1" };
+  global.fetch = async (url, init = {}) => { url = String(url);
+    if (url.includes("company_billing") && init.method === "POST") { saved.push(JSON.parse(init.body)); return { ok: true, status: 201, json: async () => null }; }
+    if (url.includes("company_billing")) return json([row]);
+    throw new Error("unexpected " + url); };
+  const cfg = { supabaseUrl: "https://example.supabase.co", secretKey: "sb_secret_test" };
+  const fetched = [];
+  const stripeApi = async path => { fetched.push(path); return { id: "sub_1", customer: "cus_1", status: "past_due", metadata: { organization_id: ORG }, items: { data: [{ id: "si_1", quantity: 7 }] } }; };
+  assert.equal(await handleStripeEvent(cfg, { type: "invoice.payment_failed", data: { object: { parent: { subscription_details: { subscription: "sub_1" } } } } }, { stripeApi }), "payment_failed");
+  assert.equal(saved[0].status, "past_due"); assert.deepEqual(fetched, ["subscriptions/sub_1"]);
+  assert.equal(await handleStripeEvent(cfg, { type: "invoice.paid", data: { object: { subscription: "sub_1" } } }, { stripeApi }), "paid", "older invoice shape");
+  assert.equal(await handleStripeEvent(cfg, { type: "invoice.paid", data: { object: {} } }, { stripeApi }), "ignored", "one-off invoice, no subscription");
+  row = { status: "complimentary" };
+  assert.equal(await handleStripeEvent(cfg, { type: "invoice.paid", data: { object: { subscription: "sub_1" } } }, { stripeApi }), "ignored");
+  assert.equal(saved.length, 2);
 });
