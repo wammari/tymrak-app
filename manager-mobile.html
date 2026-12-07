@@ -29,7 +29,8 @@ main{max-width:640px;margin:0 auto;padding:14px 14px 40px}
 .card-top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.card-name{font-weight:800}.card-hours{font-weight:800;font-size:17px;white-space:nowrap}
 .card-sub{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:6px;font-size:13px;color:var(--muted);align-items:center}
 .pill{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:800}
-.pill.ok{background:#e8f5ec;color:var(--ok)}.pill.wait{background:#fff4df;color:#9a6700}.pill.bad{background:#fff0ee;color:var(--danger)}.pill.qb{background:#eef2ff;color:#3346a3}
+.pill.ok{background:#e8f5ec;color:var(--ok)}.pill.wait{background:#fff4df;color:#9a6700}.pill.bad{background:#fff0ee;color:var(--danger)}.pill.qb{background:#eef2ff;color:#3346a3}.pill.flag{background:#fff4df;color:#8a4b00}
+.punch .note.place{color:var(--muted,#6b5a4c)}.punch .note.place a{color:inherit}.punch .note.flagged{color:#8a4b00;font-weight:700}
 .empty{text-align:center;color:var(--muted);padding:28px 10px}
 .back{background:none;border:0;color:var(--accent-dark);font-weight:700;padding:4px 0 10px;cursor:pointer}
 h2{margin:0;font-size:24px}h3{margin:20px 0 8px;font-size:16px}.sub{color:var(--muted);font-size:14px;margin:2px 0 12px}
@@ -114,6 +115,7 @@ details.more summary{cursor:pointer;color:var(--accent-dark);font-weight:700;mar
 </div>
 
 <script type="module">
+import { FLAG_HELP, flagTexts, locationSummary, mapUrl } from "./punch-location.js";
 import { loadSupabaseConfiguration } from "./supabase-config.js";
 import { createClient } from "./supabase-js.bundle.js";
 
@@ -200,6 +202,7 @@ function renderCards() {
       el("div", { className: "card-top" }, el("span", { className: "card-name", textContent: `${card.employee.first_name} ${card.employee.last_name}` }), el("span", { className: "card-hours", textContent: hours(card.totalMilliseconds) })),
       el("div", { className: "card-sub" }, statusPill(card),
         card.exceptionCount ? el("span", { className: "pill bad", textContent: `${card.exceptionCount} missing punch${card.exceptionCount === 1 ? "" : "es"}` }) : null,
+        card.flaggedPunches ? el("span", { className: "pill flag", textContent: `${card.flaggedPunches} flagged punch${card.flaggedPunches === 1 ? "" : "es"}` }) : null,
         overtime ? el("span", { textContent: `Overtime ${hours(overtime)}` }) : null,
         card.isSelf ? el("span", { textContent: "You" }) : null));
     button.addEventListener("click", () => showDetail(card));
@@ -255,7 +258,8 @@ function showDetail(card) {
     for (const punch of day.punches) {
       const fix = latest.get(String(punch.id));
       const row = el("div", { className: "punch" }, el("span", { className: "what", textContent: LABELS[punch.punch_type] || punch.punch_type }), el("span", { className: "when", textContent: timeIn(punch.punched_at, province) }),
-        fix ? el("span", { className: "note", textContent: `${fix.action === "added" ? "Added" : "Corrected"}: ${fix.reason}` }) : null);
+        fix ? el("span", { className: "note", textContent: `${fix.action === "added" ? "Added" : "Corrected"}: ${fix.reason}` }) : null,
+        ...placeOf(card.punchLocations?.[String(punch.id)]));
       if (!lock) {
         const edit = el("button", { type: "button", className: "link", textContent: "Edit" }); edit.setAttribute("aria-label", `Edit ${LABELS[punch.punch_type]} at ${timeIn(punch.punched_at, province)}`);
         const remove = el("button", { type: "button", className: "link red", textContent: "Remove" }); remove.setAttribute("aria-label", `Remove ${LABELS[punch.punch_type]} at ${timeIn(punch.punched_at, province)}`);
@@ -271,6 +275,14 @@ function showDetail(card) {
   $("historyBox").hidden = !history.length;
   $("historyList").replaceChildren(...[...history].reverse().map(c => el("li", {}, el("div", { textContent: describe(c, province) }), el("div", { className: "meta", textContent: `${c.reason} · ${c.correctedBy || "Manager"}` }))));
   if (first) window.scrollTo(0, 0);
+}
+// Where the punch was made (verified location), with any flags and a map link.
+function placeOf(loc) {
+  if (!loc) return [];
+  const url = mapUrl(loc), flags = flagTexts(loc);
+  const where = el("span", { className: "note place", textContent: locationSummary(loc) });
+  if (url) where.append(" · ", el("a", { href: url, target: "_blank", rel: "noopener", textContent: "Map" }));
+  return [where, ...flags.map(text => el("span", { className: "note flagged", textContent: `⚠ ${text}`, title: FLAG_HELP }))];
 }
 function describe(c, province) {
   const at = (iso) => `${dayName(localParts(iso, province).date)}, ${timeIn(iso, province)}`;

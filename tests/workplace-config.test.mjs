@@ -7,7 +7,7 @@ test('anonymous workplace request is rejected without database access',async()=>
  const r={setHeader(){},status(n){this.code=n;return this;},json(v){this.body=v;return this;}};await handler({method:'GET',headers:{}},r);assert.equal(r.code,401);
 });
 test('GPS capture requests fresh high accuracy and maps permission denial',async()=>{
- const result=await capturePunchLocation({getCurrentPosition(ok,fail,options){assert.equal(options.maximumAge,0);assert.equal(options.enableHighAccuracy,true);ok({coords:{latitude:1,longitude:2,accuracy:3},timestamp:4});}});assert.deepEqual(result,{latitude:1,longitude:2,accuracyMetres:3,capturedAt:4});
+ const result=await capturePunchLocation({getCurrentPosition(ok,fail,options){assert.equal(options.maximumAge,0);assert.equal(options.enableHighAccuracy,true);ok({coords:{latitude:1,longitude:2,accuracy:3},timestamp:4});}});assert.deepEqual(result,{latitude:1,longitude:2,accuracyMetres:3,capturedAt:4,touchPoints:Number(globalThis.navigator?.maxTouchPoints)||0});
  await assert.rejects(capturePunchLocation({getCurrentPosition(ok,fail){fail({code:1});}}),/Allow location/);
 });
 test('uncertain retries preserve request identity but never persist GPS',async()=>{
