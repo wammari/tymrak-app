@@ -3,10 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { Readable } from "node:stream";
-import { billingSummary, monthlyPriceCents, subscriptionFields, verifyStripeSignature } from "../api/_billing.js";
+import { billingSummary, monthlyPriceCents, priceCents, subscriptionFields, verifyStripeSignature } from "../api/_billing.js";
 import billing from "../api/billing.js";
 import webhook, { handleStripeEvent } from "../api/stripe-webhook.js";
-import { syncEmployeeCounts } from "../api/billing-sync.js";
+import { quantityChange, syncEmployeeCounts } from "../api/billing-sync.js";
 
 const ORG = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", USER = "33333333-3333-4333-8333-333333333333";
 const env = { ...process.env }, realFetch = global.fetch;
@@ -15,8 +15,9 @@ const res = () => ({ statusCode: 0, body: null, headers: {}, setHeader(k, v) { t
 const json = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
 function configure() { process.env.SUPABASE_URL = "https://example.supabase.co"; process.env.SUPABASE_SECRET_KEY = "sb_secret_test"; process.env.SITE_URL = "https://app.tymrak.com"; }
 
-test("prices follow the team size", () => {
-  assert.deepEqual([0, 1, 5, 6, 10, 11, 12, 20, 40].map(monthlyPriceCents), [1999, 1999, 1999, 2499, 2499, 2749, 2999, 4999, 9999]);
+test("prices follow the team size; yearly is 10 months' worth", () => {
+  assert.deepEqual([0, 1, 5, 6, 10, 11, 12, 20, 40].map(monthlyPriceCents), [2499, 2499, 2499, 2999, 2999, 3249, 3499, 5499, 10499]);
+  assert.deepEqual([3, 8, 12].map(n => priceCents(n, "year")), [24990, 29990, 34990]);
 });
 
 test("webhook signatures: Stripe's format, the right secret, and recent only", () => {
@@ -33,9 +34,11 @@ test("webhook signatures: Stripe's format, the right secret, and recent only", (
 test("billing summary: trial, trial over, subscribed, failed payment, complimentary", () => {
   const now = new Date("2026-12-10T12:00:00Z"), company = { created_at: "2026-12-01T12:00:00Z" };
   const trial = billingSummary(null, company, 7, now);
-  assert.equal(trial.trialDaysLeft, 5); assert.equal(trial.monthlyCents, 2499); assert.equal(trial.needsAction, false); assert.equal(trial.trialOver, false);
-  assert.equal(billingSummary(null, company, 7, new Date("2026-12-13T12:00:00Z")).needsAction, true, "3 days left");
-  assert.equal(billingSummary(null, company, 7, new Date("2026-12-20T12:00:00Z")).trialOver, true);
+  assert.equal(trial.trialDaysLeft, 21, "a one-month trial"); assert.equal(trial.monthlyCents, 2999); assert.equal(trial.yearlyCents, 29990);
+  assert.equal(trial.needsAction, false); assert.equal(trial.trialOver, false); assert.equal(trial.interval, null);
+  assert.equal(billingSummary(null, company, 7, new Date("2026-12-28T12:00:00Z")).needsAction, true, "3 days left");
+  assert.equal(billingSummary(null, company, 7, new Date("2027-01-05T12:00:00Z")).trialOver, true);
+  assert.equal(billingSummary({ status: "active", stripe_subscription_id: "s", billing_interval: "year" }, company, 7, now).interval, "year");
   const sub = billingSummary({ status: "active", stripe_subscription_id: "sub_1" }, company, 7, new Date("2027-02-01"));
   assert.equal(sub.subscribed, true); assert.equal(sub.trialOver, false); assert.equal(sub.needsAction, false);
   assert.equal(billingSummary({ status: "past_due", stripe_subscription_id: "sub_1" }, company, 7, now).needsAction, true);
@@ -46,7 +49,7 @@ test("billing summary: trial, trial over, subscribed, failed payment, compliment
 test("Stripe subscriptions map to stored fields (old and new Stripe API shapes)", () => {
   const f = subscriptionFields({ id: "sub_1", customer: "cus_1", status: "incomplete_expired", cancel_at_period_end: true, trial_end: 1798000000,
     items: { data: [{ id: "si_1", quantity: 7, current_period_end: 1799000000 }] } });
-  assert.deepEqual(f, { status: "canceled", stripe_subscription_id: "sub_1", stripe_customer_id: "cus_1", stripe_item_id: "si_1", billed_employees: 7,
+  assert.deepEqual(f, { status: "canceled", stripe_subscription_id: "sub_1", stripe_customer_id: "cus_1", stripe_item_id: "si_1", billing_interval: null, billed_employees: 7,
     current_period_end: new Date(1799000000e3).toISOString(), cancel_at_period_end: true, trial_ends_at: new Date(1798000000e3).toISOString() });
   assert.equal(subscriptionFields({ id: "s", customer: { id: "c" }, status: "active", current_period_end: 1799000000, items: { data: [] } }).current_period_end, new Date(1799000000e3).toISOString());
 });
@@ -67,7 +70,8 @@ function fakeServices({ role = "admin", billingRow = null, employees = 7, create
       const path = url.slice("https://api.stripe.com/v1/".length), body = init.body ? Object.fromEntries(new URLSearchParams(init.body)) : null;
       calls.stripe.push({ path, method: init.method || "GET", body, auth: init.headers?.Authorization });
       if (path.startsWith("prices?")) return json({ data: [] });
-      if (path === "prices") return json({ id: "price_new" });
+      if (path === "products") return json({ id: "prod_new" });
+      if (path === "prices") return json({ id: body.recurring_interval === "year" || body["recurring[interval]"] === "year" ? "price_year" : "price_new" });
       if (path === "customers") return json({ id: "cus_new" });
       if (path === "checkout/sessions") return json({ url: "https://checkout.stripe.com/c/pay/cs_test" });
       if (path.startsWith("billing_portal/configurations?")) return json({ data: [{ id: "bpc_other", metadata: {} }] });
@@ -87,11 +91,15 @@ test("only company admins see or change billing", async () => {
 test("admins see their plan; subscribing opens Stripe Checkout with the remaining trial and the employee count", async () => {
   configure(); process.env.STRIPE_SECRET_KEY = "sk_test_x"; const calls = fakeServices({ employees: 12 });
   const status = await call("GET");
-  assert.equal(status.statusCode, 200); assert.equal(status.body.employees, 12); assert.equal(status.body.monthlyCents, 2999); assert.equal(status.body.status, "trialing"); assert.equal(status.body.trialDaysLeft, 11);
+  assert.equal(status.statusCode, 200); assert.equal(status.body.employees, 12); assert.equal(status.body.monthlyCents, 3499); assert.equal(status.body.yearlyCents, 34990);
+  assert.equal(status.body.status, "trialing"); assert.equal(status.body.trialDaysLeft, 27, "one-month trial");
   const r = await call("POST", { action: "checkout" });
   assert.equal(r.statusCode, 200); assert.equal(r.body.url, "https://checkout.stripe.com/c/pay/cs_test");
   const price = calls.stripe.find(c => c.path === "prices");
-  assert.equal(price.body["tiers[0][flat_amount]"], "1999"); assert.equal(price.body["tiers[1][flat_amount]"], "500"); assert.equal(price.body["tiers[2][unit_amount]"], "250"); assert.equal(price.body.currency, "cad");
+  assert.equal(price.body["tiers[0][flat_amount]"], "2499"); assert.equal(price.body["tiers[1][flat_amount]"], "500"); assert.equal(price.body["tiers[2][unit_amount]"], "250"); assert.equal(price.body.currency, "cad");
+  assert.equal(price.body.product, "prod_new"); assert.equal(price.body.lookup_key, "tymrak_monthly_cad_v2");
+  const product = calls.stripe.find(c => c.path === "products").body;
+  assert.equal(product.name, "TYMRAK"); assert.equal(product.tax_code, "txcd_10103001", "tax category needed by Managed Payments");
   const session = calls.stripe.find(c => c.path === "checkout/sessions").body;
   assert.equal(session.mode, "subscription"); assert.equal(session.customer, "cus_new"); assert.equal(session.client_reference_id, ORG);
   assert.equal(session["line_items[0][price]"], "price_new"); assert.equal(session["line_items[0][quantity]"], "12");
@@ -116,9 +124,12 @@ test("subscribed admins open the Stripe billing portal", async () => {
   assert.equal(session.customer, "cus_1"); assert.equal(session.configuration, "bpc_tymrak");
   const config = calls.stripe.find(c => c.path === "billing_portal/configurations").body;
   assert.equal(config["features[subscription_cancel][mode]"], "at_period_end", "cancelling keeps access to the end of the paid month");
-  assert.equal(config["features[subscription_update][enabled]"], "false", "quantity follows the employee count, not the portal");
+  assert.equal(config["features[subscription_update][enabled]"], "true", "admins can switch between monthly and yearly");
+  assert.equal(config["features[subscription_update][default_allowed_updates][0]"], "price"); assert.equal(config["features[subscription_update][default_allowed_updates][1]"], undefined, "not the quantity: the employee count sets it");
+  assert.deepEqual([config["features[subscription_update][products][0][prices][0]"], config["features[subscription_update][products][0][prices][1]"]], ["price_new", "price_year"]);
+  assert.equal(config["metadata[tymrak]"], "tymrak_portal_v2");
   assert.equal(config["features[payment_method_update][enabled]"], "true"); assert.equal(config["features[invoice_history][enabled]"], "true");
-  assert.equal(config["metadata[tymrak]"], "tymrak_portal_v1");
+
 });
 
 test("the webhook refuses unsigned requests and handles each event once", async () => {
@@ -199,4 +210,33 @@ test("a cancellation shows with its end date, however Stripe records it", () => 
   assert.equal(renewed.cancel_at_period_end, false, "un-cancelling clears it");
   const summary = billingSummary({ status: "trialing", stripe_subscription_id: "sub_1", cancel_at_period_end: true, current_period_end: flexible.current_period_end }, { created_at: "2026-12-08T00:00:00Z" }, 1, new Date("2026-12-10"));
   assert.equal(summary.subscribed, true); assert.equal(summary.cancelAtPeriodEnd, true); assert.equal(summary.currentPeriodEnd, flexible.current_period_end);
+});
+
+test("the plan (monthly or yearly) is read from the subscription's price", () => {
+  const sub = interval => subscriptionFields({ id: "s", customer: "c", status: "active", items: { data: [{ id: "si", quantity: 3, price: { recurring: { interval } } }] } });
+  assert.equal(sub("year").billing_interval, "year"); assert.equal(sub("month").billing_interval, "month"); assert.equal(sub("week").billing_interval, null);
+});
+test("employee-count changes: monthly at the next bill; yearly adds charged now, removals at renewal", () => {
+  const now = new Date("2027-03-01T12:00:00Z");
+  const monthly = { billing_interval: "month", status: "active", billed_employees: 7 };
+  assert.deepEqual(quantityChange(monthly, 9, now), { quantity: 9, proration_behavior: "none" });
+  assert.deepEqual(quantityChange(monthly, 5, now), { quantity: 5, proration_behavior: "none" });
+  assert.equal(quantityChange(monthly, 7, now), null);
+  const yearly = { billing_interval: "year", status: "active", billed_employees: 7, current_period_end: "2027-12-01T00:00:00Z" };
+  assert.deepEqual(quantityChange(yearly, 9, now), { quantity: 9, proration_behavior: "always_invoice" }, "added employees charged for the rest of the year");
+  assert.equal(quantityChange(yearly, 5, now), null, "no mid-year refunds");
+  assert.deepEqual(quantityChange({ ...yearly, current_period_end: "2027-03-02T12:00:00Z" }, 5, now), { quantity: 5, proration_behavior: "none" }, "lower price from renewal");
+  assert.deepEqual(quantityChange({ ...yearly, status: "trialing" }, 9, now), { quantity: 9, proration_behavior: "none" }, "nothing is charged during the trial");
+});
+
+test("subscribing yearly uses the yearly price (10x, 2 months free)", async () => {
+  configure(); process.env.STRIPE_SECRET_KEY = "sk_test_x"; const calls = fakeServices({ employees: 3 });
+  const r = await call("POST", { action: "checkout", interval: "year" });
+  assert.equal(r.statusCode, 200);
+  const price = calls.stripe.find(c => c.path === "prices").body;
+  assert.equal(price["recurring[interval]"], "year"); assert.equal(price.lookup_key, "tymrak_yearly_cad_v1");
+  assert.deepEqual([price["tiers[0][flat_amount]"], price["tiers[1][flat_amount]"], price["tiers[2][unit_amount]"]], ["24990", "5000", "2500"]);
+  const session = calls.stripe.find(c => c.path === "checkout/sessions").body;
+  assert.equal(session["line_items[0][price]"], "price_year"); assert.equal(session["subscription_data[metadata][plan]"], "year");
+  assert.equal((await call("POST", { action: "checkout", interval: "week" })).statusCode, 400);
 });

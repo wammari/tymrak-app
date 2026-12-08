@@ -9,7 +9,7 @@ import { demoRequestEmail, sendEmail, REPLY_TO } from "./_email.js";
 // limit (per server instance: a speed bump, not a guarantee).
 
 export const ALLOWED_ORIGINS = new Set(["https://tymrak.com", "https://www.tymrak.com"]);
-const TOPICS = { demo: "Demo request", partner: "Partnership inquiry", other: "Question" };
+const TOPICS = { demo: "Demo request", trial: "Free trial request", partner: "Partnership inquiry", other: "Question" };
 const SIZES = new Set(["1–10", "11–25", "26–50", "51–100", "100+"]);
 const EMAIL = /^[^\s@<>()[\]\\,;:"]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const LIMIT = 5, WINDOW_MS = 60 * 60 * 1000, MIN_FILL_MS = 3000;
