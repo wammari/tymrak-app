@@ -56,7 +56,7 @@ test("Stripe subscriptions map to stored fields (old and new Stripe API shapes)"
 
 // Fake Supabase (auth + REST) and Stripe for the billing endpoint.
 function fakeServices({ role = "admin", billingRow = null, employees = 7, created = new Date(Date.now() - 3 * 86400000).toISOString() } = {}) {
-  const calls = { stripe: [], saved: [] };
+  const calls = { stripe: [], saved: [], emails: [] };
   global.fetch = async (url, init = {}) => {
     url = String(url);
     if (url.includes("/auth/v1/user")) return json({ id: USER, email: "owner@example.com" });
@@ -66,6 +66,7 @@ function fakeServices({ role = "admin", billingRow = null, employees = 7, create
     if (url.includes("/rest/v1/company_billing") && init.method === "POST") { calls.saved.push(JSON.parse(init.body)); return { ok: true, status: 201, json: async () => null }; }
     if (url.includes("/rest/v1/company_billing")) return json(billingRow ? [billingRow] : []);
     if (url.includes("/rest/v1/employees")) return json(Array.from({ length: employees }, (_, i) => ({ id: String(i) })));
+    if (url.startsWith("https://api.resend.com/")) { calls.emails.push(JSON.parse(init.body)); return json({ id: "email_1" }); }
     if (url.startsWith("https://api.stripe.com/v1/")) {
       const path = url.slice("https://api.stripe.com/v1/".length), body = init.body ? Object.fromEntries(new URLSearchParams(init.body)) : null;
       calls.stripe.push({ path, method: init.method || "GET", body, auth: init.headers?.Authorization });
@@ -77,6 +78,10 @@ function fakeServices({ role = "admin", billingRow = null, employees = 7, create
       if (path.startsWith("billing_portal/configurations?")) return json({ data: [{ id: "bpc_other", metadata: {} }] });
       if (path === "billing_portal/configurations") return json({ id: "bpc_tymrak" });
       if (path === "billing_portal/sessions") return json({ url: "https://billing.stripe.com/p/session/test" });
+      if (path === "invoices") return json({ id: "in_setup" });
+      if (path === "invoiceitems") return json({ id: "ii_setup" });
+      if (path === "invoices/in_setup/finalize") return json({ id: "in_setup" });
+      if (path === "invoices/in_setup/send") return json({ id: "in_setup", hosted_invoice_url: "https://invoice.stripe.com/i/test" });
     }
     throw new Error("unexpected " + url);
   };
@@ -239,4 +244,40 @@ test("subscribing yearly uses the yearly price (10x, 2 months free)", async () =
   const session = calls.stripe.find(c => c.path === "checkout/sessions").body;
   assert.equal(session["line_items[0][price]"], "price_year"); assert.equal(session["subscription_data[metadata][plan]"], "year");
   assert.equal((await call("POST", { action: "checkout", interval: "week" })).statusCode, 400);
+});
+
+test("assisted setup: monthly and trial companies get a $99 Stripe invoice and TYMRAK is emailed", async () => {
+  configure(); process.env.STRIPE_SECRET_KEY = "sk_test_x"; process.env.RESEND_API_KEY = "re_test"; const calls = fakeServices({ employees: 4 });
+  const status = await call("GET"); assert.equal(status.body.setupCents, 9900); assert.equal(status.body.setupIncluded, false); assert.equal(status.body.setupStatus, null);
+  const r = await call("POST", { action: "setup" });
+  assert.equal(r.statusCode, 200); assert.deepEqual(r.body, { setupStatus: "invoiced", invoiceUrl: "https://invoice.stripe.com/i/test" });
+  const invoice = calls.stripe.find(c => c.path === "invoices").body;
+  assert.equal(invoice.collection_method, "send_invoice"); assert.equal(invoice.days_until_due, "7"); assert.equal(invoice["metadata[tymrak]"], "assisted_setup"); assert.equal(invoice["metadata[organization_id]"], ORG);
+  const item = calls.stripe.find(c => c.path === "invoiceitems").body;
+  assert.equal(item.amount, "9900"); assert.equal(item.currency, "cad"); assert.equal(item.invoice, "in_setup");
+  assert.equal(invoice["managed_payments[enabled]"], undefined, "not accepted on invoices by this account's API version");
+  assert.ok(calls.stripe.some(c => c.path === "invoices/in_setup/finalize")); assert.ok(calls.stripe.some(c => c.path === "invoices/in_setup/send"));
+  const saved = calls.saved.at(-1); assert.equal(saved.setup_status, "invoiced"); assert.equal(saved.setup_invoice_id, "in_setup");
+  assert.equal(calls.emails[0].to[0], "info@tymrak.com"); assert.match(calls.emails[0].subject, /Assisted setup requested: Demo/); assert.equal(calls.emails[0].reply_to, "owner@example.com");
+});
+test("assisted setup is included for yearly and complimentary companies (no invoice), and requested once", async () => {
+  configure(); process.env.STRIPE_SECRET_KEY = "sk_test_x"; process.env.RESEND_API_KEY = "re_test";
+  for (const billingRow of [{ status: "active", stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1", billing_interval: "year" }, { status: "complimentary" }]) {
+    const calls = fakeServices({ billingRow });
+    assert.equal((await call("GET")).body.setupIncluded, true);
+    const r = await call("POST", { action: "setup" });
+    assert.equal(r.body.setupStatus, "included"); assert.equal(calls.stripe.length, 0, "no invoice"); assert.equal(calls.saved.at(-1).setup_status, "included");
+    assert.match(calls.emails[0].text, /Included with their yearly plan/);
+  }
+  fakeServices({ billingRow: { status: "trialing", setup_status: "invoiced", setup_invoice_url: "https://invoice.stripe.com/i/x" } });
+  assert.equal((await call("POST", { action: "setup" })).statusCode, 409);
+  assert.equal((await call("GET")).body.setupInvoiceUrl, "https://invoice.stripe.com/i/x");
+  const monthlyCancelled = fakeServices({ billingRow: { status: "active", stripe_subscription_id: "s", billing_interval: "year", cancel_at_period_end: true } });
+  assert.equal((await call("GET")).body.setupIncluded, false, "a cancelled yearly plan doesn't include it");
+});
+test("a paid setup invoice is recorded", async () => {
+  configure(); const saved = [];
+  global.fetch = async (url, init = {}) => { if (String(url).includes("company_billing") && init.method === "POST") { saved.push(JSON.parse(init.body)); return { ok: true, status: 201, json: async () => null }; } throw new Error("unexpected " + url); };
+  const out = await handleStripeEvent({ supabaseUrl: "https://example.supabase.co", secretKey: "sb_secret_test" }, { type: "invoice.paid", data: { object: { metadata: { tymrak: "assisted_setup", organization_id: ORG } } } });
+  assert.equal(out, "setup_paid"); assert.equal(saved[0].setup_status, "paid");
 });

@@ -1,4 +1,5 @@
 // Tymrak's own notification emails (sign-in invitations go through Supabase instead).
+import { SETUP_CENTS } from "./_billing.js";
 // Sent with Resend from the same address as the invitations. Best effort: if email isn't
 // configured or Resend is unavailable, the caller carries on and tells the admin.
 
@@ -132,5 +133,18 @@ export function addedToBusinessEmail({ firstName, companyName, siteUrl, activate
 ${activated ? `<p><a href="${escape(signIn)}" style="display:inline-block;background:#8d5316;color:#fff;text-decoration:none;padding:11px 20px;border-radius:7px;font-weight:bold">Sign in to TYMRAK</a></p>` : ""}
 <p style="color:#716254;font-size:13px">If you don't work for ${escape(companyName)}, contact them or email info@tymrak.com.</p>
 </div></div>`;
+  return { subject, html, text };
+}
+
+// To the TYMRAK mailbox: a company asked for assisted setup.
+export function assistedSetupEmail({ companyName, adminEmail, included, invoiceUrl, employees }) {
+  const how = included ? "Included with their yearly plan (no invoice)." : `Invoice sent for $${(SETUP_CENTS / 100).toFixed(2)}${invoiceUrl ? `: ${invoiceUrl}` : ""}.`;
+  const subject = `Assisted setup requested: ${companyName}`.replace(/[\r\n]+/g, " ").slice(0, 160);
+  const text = `${companyName} asked for assisted setup.\n\nAdmin: ${adminEmail}\nActive employees: ${employees}\n${how}\n\nReply to this email to contact the admin and schedule it.\n`;
+  const html = frame(`<p style="margin-top:0"><strong>${escape(companyName)}</strong> asked for assisted setup.</p>
+<table style="border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 16px 5px 0;color:#716254">Admin</td><td><strong>${escape(adminEmail)}</strong></td></tr>
+<tr><td style="padding:5px 16px 5px 0;color:#716254">Active employees</td><td><strong>${escape(String(employees))}</strong></td></tr>
+<tr><td style="padding:5px 16px 5px 0;color:#716254">Payment</td><td><strong>${escape(how)}</strong></td></tr></table>
+<p style="color:#716254;font-size:13px">Reply to this email to contact the admin and schedule it.</p>`);
   return { subject, html, text };
 }

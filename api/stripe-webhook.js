@@ -22,6 +22,13 @@ export async function handleStripeEvent(configuration, event, { stripeApi = stri
   }
   // A payment succeeded or failed: refresh the subscription from Stripe so the status
   // (active / payment failed) is current right away. Stripe's own emails tell the customer.
+  // The assisted-setup invoice was paid.
+  if (event.type === "invoice.paid" && object.metadata?.tymrak === "assisted_setup") {
+    const org = object.metadata.organization_id;
+    if (!isUuid(org)) return "ignored";
+    await saveBilling(configuration, org, { setup_status: "paid", setup_invoice_url: null });
+    return "setup_paid";
+  }
   if (["invoice.paid", "invoice.payment_failed"].includes(event.type)) {
     const subscriptionId = object.parent?.subscription_details?.subscription || object.subscription;
     const id = typeof subscriptionId === "string" ? subscriptionId : subscriptionId?.id;
