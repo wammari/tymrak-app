@@ -1,10 +1,10 @@
 import { requireManager } from "./_manager-auth.js";
 import { getSiteUrl } from "./_deployment-config.js";
-import { TRIAL_DAYS, activeEmployeeCount, billingSummary, db, saveBilling, stripe, tymrakPortalConfiguration, tymrakPrice } from "./_billing.js";
+import { TRIAL_DAYS, activeEmployeeCount, billingSummary, db, isInterval, saveBilling, stripe, tymrakPortalConfiguration, tymrakPrice } from "./_billing.js";
 
 // Billing for the selected company. Company admins only (managers don't see or change billing).
 //   GET                      plan, price, trial and subscription state
-//   POST {action:"checkout"} a Stripe Checkout page to subscribe (card entered at Stripe, never here)
+//   POST {action:"checkout", interval:"month"|"year"} a Stripe Checkout page to subscribe (card entered at Stripe, never here)
 //   POST {action:"portal"}   the Stripe billing portal: change card, see invoices, cancel
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -32,7 +32,9 @@ export default async function handler(req, res) {
     }
     if (action !== "checkout") return res.status(400).json({ error: "Unknown billing action" });
     if (summary.subscribed) return res.status(409).json({ error: "This company is already subscribed. Use Manage billing to make changes." });
-    const price = await tymrakPrice();
+    const interval = req.body?.interval ?? "month";
+    if (!isInterval(interval)) return res.status(400).json({ error: "Choose monthly or yearly" });
+    const price = await tymrakPrice(undefined, interval);
     let customer = row?.stripe_customer_id;
     if (!customer) {
       const created = await stripe("customers", { method: "POST", idempotencyKey: `customer-${org}`, body: {
@@ -46,7 +48,7 @@ export default async function handler(req, res) {
     const session = await stripe("checkout/sessions", { method: "POST", body: {
       mode: "subscription", customer, client_reference_id: org,
       line_items: [{ price, quantity: Math.max(1, employees) }],
-      subscription_data: { metadata: { organization_id: org }, billing_mode: { type: "flexible" }, ...(keepTrial ? { trial_end: trialEnd } : {}) },
+      subscription_data: { metadata: { organization_id: org, plan: interval }, billing_mode: { type: "flexible" }, ...(keepTrial ? { trial_end: trialEnd } : {}) },
       metadata: { organization_id: org },
       billing_address_collection: "required", customer_update: { address: "auto", name: "auto" },
       ...(process.env.STRIPE_AUTOMATIC_TAX === "true" ? { automatic_tax: { enabled: true } } : {}),

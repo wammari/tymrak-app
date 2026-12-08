@@ -1,17 +1,23 @@
 import crypto from "node:crypto";
 import { databaseHeaders } from "./_employee-management.js";
 
-// TYMRAK pricing (CAD per month, before tax), by active employees:
-//   1-5: $19.99 · 6-10: $24.99 · from the 11th employee: +$2.50 each.
-// In Stripe this is one "graduated" price; the subscription quantity is the employee count.
-export const PRICE_LOOKUP_KEY = "tymrak_monthly_cad_v1";
-export const TRIAL_DAYS = 14;
+// TYMRAK pricing (CAD, before tax), by active employees:
+//   monthly: 1-5 $24.99 · 6-10 $29.99 · from the 11th employee +$2.50 each
+//   yearly:  10x the monthly price (2 months free), paid up front
+// In Stripe each is one "graduated" price; the subscription quantity is the employee count.
+export const TRIAL_DAYS = 30;
+export const PLANS = {
+  month: { lookupKey: "tymrak_monthly_cad_v2", nickname: "TYMRAK monthly (by active employees)", factor: 1 },
+  year: { lookupKey: "tymrak_yearly_cad_v1", nickname: "TYMRAK yearly (by active employees, 2 months free)", factor: 10 }
+};
+export const isInterval = value => value === "month" || value === "year";
 export function monthlyPriceCents(employees) {
   const n = Math.max(1, Math.floor(Number(employees) || 0));
-  if (n <= 5) return 1999;
-  if (n <= 10) return 2499;
-  return 2499 + 250 * (n - 10);
+  if (n <= 5) return 2499;
+  if (n <= 10) return 2999;
+  return 2999 + 250 * (n - 10);
 }
+export const priceCents = (employees, interval = "month") => monthlyPriceCents(employees) * PLANS[interval].factor;
 export const dollars = cents => `$${(cents / 100).toFixed(2)}`;
 
 // --- Stripe REST (form-encoded) without an SDK.
@@ -41,27 +47,46 @@ export async function stripe(path, { method = "GET", body, key = process.env.STR
   return data;
 }
 
-// The TYMRAK price, created in Stripe the first time it's needed (found by its lookup key after that).
-export async function tymrakPrice(key) {
-  const found = await stripe(`prices?lookup_keys[]=${PRICE_LOOKUP_KEY}&active=true&limit=1`, { key });
+// The TYMRAK product: one product for both plans, created once (tagged in its metadata).
+// Its tax category (STRIPE_PRODUCT_TAX_CODE, default SaaS - business use) is required by
+// Stripe Managed Payments; confirm the category with your accountant.
+const PRODUCT_TAG = "tymrak_product";
+export async function tymrakProduct(key) {
+  const keys = [...Object.values(PLANS).map(p => p.lookupKey), "tymrak_monthly_cad_v1"];
+  const prices = await stripe(`prices?${keys.map(k => `lookup_keys[]=${k}`).join("&")}&limit=10`, { key });
+  const fromPrice = prices.data?.find(p => p.product)?.product;
+  if (fromPrice) return typeof fromPrice === "string" ? fromPrice : fromPrice.id;
+  const created = await stripe("products", { method: "POST", key, idempotencyKey: `create-${PRODUCT_TAG}`, body: {
+    name: "TYMRAK", statement_descriptor: "TYMRAK", tax_code: process.env.STRIPE_PRODUCT_TAX_CODE || "txcd_10103001",
+    metadata: { tymrak: PRODUCT_TAG } } });
+  return created.id;
+}
+
+// The price for a plan, created the first time it's needed (found by its lookup key after that).
+export async function tymrakPrice(key, interval = "month") {
+  const plan = PLANS[interval];
+  const found = await stripe(`prices?lookup_keys[]=${plan.lookupKey}&active=true&limit=1`, { key });
   if (found.data?.[0]) return found.data[0].id;
-  const created = await stripe("prices", { method: "POST", key, idempotencyKey: `create-${PRICE_LOOKUP_KEY}`, body: {
-    currency: "cad", lookup_key: PRICE_LOOKUP_KEY, nickname: "TYMRAK monthly (by active employees)",
-    recurring: { interval: "month", usage_type: "licensed" }, billing_scheme: "tiered", tiers_mode: "graduated", tax_behavior: "exclusive",
-    tiers: [{ up_to: 5, flat_amount: 1999, unit_amount: 0 }, { up_to: 10, flat_amount: 500, unit_amount: 0 }, { up_to: "inf", unit_amount: 250 }],
-    product_data: { name: "TYMRAK", statement_descriptor: "TYMRAK" }
+  const product = await tymrakProduct(key);
+  const f = plan.factor;
+  const created = await stripe("prices", { method: "POST", key, idempotencyKey: `create-${plan.lookupKey}`, body: {
+    currency: "cad", product, lookup_key: plan.lookupKey, nickname: plan.nickname,
+    recurring: { interval, usage_type: "licensed" }, billing_scheme: "tiered", tiers_mode: "graduated", tax_behavior: "exclusive",
+    tiers: [{ up_to: 5, flat_amount: 2499 * f, unit_amount: 0 }, { up_to: 10, flat_amount: 500 * f, unit_amount: 0 }, { up_to: "inf", unit_amount: 250 * f }]
   } });
   return created.id;
 }
 
-// The billing portal TYMRAK opens for admins: card, billing details, invoices, and cancelling
-// at the end of the paid month. Plan and quantity changes stay off: the employee count sets
-// the quantity. Created once (found again by its metadata).
-export const PORTAL_TAG = "tymrak_portal_v1";
+// The billing portal TYMRAK opens for admins: card, billing details, invoices, switching
+// between monthly and yearly, and cancelling at the end of the paid period. The quantity
+// isn't editable there: the employee count sets it. Created once (found by its metadata).
+export const PORTAL_TAG = "tymrak_portal_v2";
 export async function tymrakPortalConfiguration(key, returnUrl) {
   const found = await stripe("billing_portal/configurations?active=true&limit=100", { key });
   const existing = (found.data || []).find(c => c.metadata?.tymrak === PORTAL_TAG);
   if (existing) return existing.id;
+  const [monthly, yearly] = [await tymrakPrice(key, "month"), await tymrakPrice(key, "year")];
+  const product = await tymrakProduct(key);
   const created = await stripe("billing_portal/configurations", { method: "POST", key, idempotencyKey: `create-${PORTAL_TAG}`, body: {
     business_profile: { headline: "Manage your TYMRAK subscription" },
     default_return_url: returnUrl,
@@ -70,7 +95,7 @@ export async function tymrakPortalConfiguration(key, returnUrl) {
       payment_method_update: { enabled: true },
       customer_update: { enabled: true, allowed_updates: ["email", "address", "name"] },
       subscription_cancel: { enabled: true, mode: "at_period_end", cancellation_reason: { enabled: true, options: ["too_expensive", "missing_features", "switched_service", "unused", "other"] } },
-      subscription_update: { enabled: false }
+      subscription_update: { enabled: true, default_allowed_updates: ["price"], proration_behavior: "always_invoice", products: [{ product, prices: [monthly, yearly] }] }
     },
     metadata: { tymrak: PORTAL_TAG }
   } });
@@ -118,6 +143,7 @@ export function billingSummary(row, company, employees, now = new Date()) {
     : trialDaysLeft <= 3;
   return { status, subscribed, complimentary: status === "complimentary", trialEndsAt: trialEnds.toISOString(), trialDaysLeft,
     trialOver: !subscribed && status !== "complimentary" && trialEnds <= now, employees, monthlyCents: monthlyPriceCents(employees),
+    yearlyCents: priceCents(employees, "year"), interval: subscribed && isInterval(row?.billing_interval) ? row.billing_interval : null,
     currentPeriodEnd: row?.current_period_end || null, cancelAtPeriodEnd: Boolean(row?.cancel_at_period_end), needsAction };
 }
 
@@ -132,6 +158,7 @@ export function subscriptionFields(subscription) {
     stripe_subscription_id: subscription.id,
     stripe_customer_id: typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id,
     stripe_item_id: item?.id || null,
+    billing_interval: isInterval(item?.price?.recurring?.interval) ? item.price.recurring.interval : isInterval(item?.plan?.interval) ? item.plan.interval : null,
     billed_employees: Number.isFinite(item?.quantity) ? item.quantity : null,
     // A cancelled subscription keeps running until it ends. Stripe's flexible billing records
     // that as an end date (cancel_at) rather than the older cancel_at_period_end flag, so
