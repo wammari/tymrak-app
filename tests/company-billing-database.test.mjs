@@ -39,3 +39,8 @@ test('billing tables are service-only',async()=>{
  for(const role of ['anon','authenticated'])for(const table of ['company_billing','stripe_events'])for(const p of ['select','insert','update','delete'])
   assert.equal((await db.query(`select has_table_privilege($1,$2,$3) ok`,[role,'public.'+table,p])).rows[0].ok,false,`${role} ${p} ${table}`);
 });
+
+test('the server can read and write billing; it never deletes',async()=>{
+ for(const [table,privs] of [['company_billing',['select','insert','update']],['stripe_events',['select','insert']]])
+  for(const p of privs) assert.equal((await db.query(`select has_table_privilege('service_role',$1,$2) ok`,['public.'+table,p])).rows[0].ok,true,`service_role ${p} ${table}`);
+});
