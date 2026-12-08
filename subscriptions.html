@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><script src="/api-base.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Subscriptions | TYMRAK</title><link rel="stylesheet" href="/tymrak-theme.css">
+<style>body{font:16px Arial,sans-serif;background:#fbf8f3;color:#35271e;margin:0}header{background:#351b0c;color:white;padding:22px 5%}main{max-width:1100px;margin:36px auto;padding:0 20px}a{color:#8d5316}.card{background:white;border:1px solid #e4d7c7;border-radius:12px;padding:24px;margin:18px 0}.hint{color:#716254;font-size:14px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0}.tile{background:white;border:1px solid #e4d7c7;border-radius:10px;padding:14px 16px}.tile span{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#716254}.tile strong{display:block;font-size:26px;margin-top:6px}.tile small{color:#716254}.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}.bar select,.bar input{padding:9px 10px;border:1px solid #cbbca9;border-radius:6px;font:inherit;background:white}.bar input{flex:1;min-width:180px}table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:#716254;padding:8px 10px;border-bottom:1px solid #e4d7c7;white-space:nowrap}td{padding:12px 10px;border-bottom:1px solid #f0e8dd;vertical-align:top}td.num,th.num{text-align:right}.wrap{overflow-x:auto}.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:13px;white-space:nowrap;background:#f3ece3;color:#5b4636}.pill.good{background:#e3f3e6;color:#1e5b2b}.pill.warn{background:#fdf0d8;color:#7a4a00}.pill.bad{background:#fbe3e1;color:#8f1f17}.pill.muted{background:#efefef;color:#5f5f5f}.flag{color:#8f1f17;font-size:13px}.sub{color:#716254;font-size:13px}.test{background:#fdf0d8;color:#7a4a00;border-radius:8px;padding:10px 14px;margin:12px 0}#message:empty{display:none}</style><script src="/support.js" defer></script></head>
+<body><header><strong>TYMRAK · Main Administrator</strong></header>
+<main><p><a href="/company-management.html">← Company Management</a> · <a href="/manager.html">Manager Portal</a></p>
+<h1>Subscriptions</h1><p>Every TYMRAK business and where its subscription stands. Only the designated Main Administrator can see this page.</p>
+<p id="testMode" class="test" hidden>Stripe is in <strong>test mode</strong>: these subscriptions use test cards, and no real money is collected.</p>
+<div class="tiles" id="tiles" hidden>
+ <div class="tile"><span>Monthly revenue</span><strong id="mrr">–</strong><small id="arr"></small></div>
+ <div class="tile"><span>Paying</span><strong id="paying">–</strong><small id="payingUnit">companies</small></div>
+ <div class="tile"><span>Subscribed, in trial</span><strong id="subTrial">–</strong><small>will pay when the trial ends</small></div>
+ <div class="tile"><span>Free trial, not subscribed</span><strong id="trial">–</strong><small id="trialUnit">companies</small></div>
+ <div class="tile"><span>Need attention</span><strong id="attention">–</strong><small>payment failed or trial ending</small></div>
+</div>
+<section class="card"><div class="bar"><input id="search" type="search" placeholder="Search companies" aria-label="Search companies"><select id="filter" aria-label="Show"><option value="all">All companies</option><option value="attention">Need attention</option><option value="paying">Paying</option><option value="subscribed_trial">Subscribed, in trial</option><option value="trial">Free trial, not subscribed</option><option value="ended">Cancelled or trial over</option><option value="complimentary">Complimentary</option></select></div>
+<p id="message" role="status">Verifying access…</p>
+<div class="wrap"><table id="table" hidden><thead><tr><th>Company</th><th>Status</th><th>Plan</th><th class="num">Employees</th><th class="num">Price</th><th>Next date</th><th>Setup</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="hint">Monthly revenue counts paying subscriptions that aren't cancelling; yearly plans count as one twelfth. Prices are in Canadian dollars, before tax. Employees: active now, and the number Stripe bills (updated daily).</p></section></main>
+<script type="module">
+import {loadSupabaseConfiguration} from "./supabase-config.js";
+import {createClient} from "/supabase-js.bundle.js";
+const config=await loadSupabaseConfiguration();
+const supabase=createClient(config.supabaseUrl,config.supabasePublishableKey);
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...children)=>{const node=Object.assign(document.createElement(tag),props);node.append(...children);return node};
+const money=cents=>new Intl.NumberFormat("en-CA",{style:"currency",currency:"CAD"}).format(cents/100);
+const date=iso=>iso?new Date(iso).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"–";
+const STATES={active:["Paying","good"],past_due:["Payment failed","bad"],unpaid:["Unpaid","bad"],incomplete:["Incomplete","bad"],subscribed_trial:["Subscribed, in trial","good"],cancelling:["Cancelling","warn"],trial:["Free trial","muted"],trial_over:["Trial over","bad"],canceled:["Cancelled","muted"],complimentary:["Complimentary","muted"]};
+const NEXT={active:"Renews",past_due:"Period ends",subscribed_trial:"First payment",cancelling:"Access ends",trial:"Trial ends",trial_over:"Trial ended"};
+const SETUP={invoiced:"Invoiced",paid:"Paid",included:"Included"};
+let data=null;
+function matches(c){
+ const q=$("search").value.trim().toLowerCase();if(q&&!c.name.toLowerCase().includes(q))return false;
+ const f=$("filter").value;
+ return f==="all"||(f==="attention"&&c.needsAction)||(f==="paying"&&(c.state==="active"||c.state==="past_due"))||(f==="ended"&&(c.state==="canceled"||c.state==="trial_over"))||c.state===f;
+}
+function render(){
+ const rows=data.companies.filter(matches);
+ $("rows").replaceChildren(...rows.map(c=>{
+  const [label,tone]=STATES[c.state]||[c.state,"muted"];
+  const status=el("td",{},el("span",{className:"pill "+tone,textContent:label}));
+  if(c.state==="trial"&&c.needsAction)status.append(el("div",{className:"flag",textContent:`${c.trialDaysLeft} day${c.trialDaysLeft===1?"":"s"} left`}));
+  if(!c.isActive)status.append(el("div",{className:"sub",textContent:"Company deactivated"}));
+  const stripeLink=c.stripeCustomerId?el("a",{href:`https://dashboard.stripe.com/${data.testMode?"test/":""}customers/${encodeURIComponent(c.stripeCustomerId)}`,target:"_blank",rel:"noopener",textContent:"Stripe ↗"}):"";
+  const employees=el("td",{className:"num"},String(c.employees));
+  if(c.billedEmployees!==null&&c.billedEmployees!==c.employees)employees.append(el("div",{className:"sub",textContent:`billed ${c.billedEmployees}`}));
+  const plan=c.state==="complimentary"?"–":c.interval==="year"?"Yearly":c.interval==="month"?"Monthly":el("span",{className:"sub",textContent:"Not chosen"});
+  const price=c.state==="complimentary"?"Free":c.interval?`${money(c.priceCents)}/${c.interval==="year"?"yr":"mo"}`:el("span",{className:"sub",textContent:`${money(c.priceCents)}/mo`});
+  const next=NEXT[c.state]&&c.nextDate?el("span",{},el("span",{className:"sub",textContent:NEXT[c.state]+" "}),el("br"),date(c.nextDate)):"–";
+  return el("tr",{},el("td",{},el("strong",{textContent:c.name}),el("div",{className:"sub",textContent:"Since "+date(c.createdAt)})),status,el("td",{},plan),employees,el("td",{className:"num"},price),el("td",{},next),el("td",{},SETUP[c.setupStatus]||"–"),el("td",{},stripeLink));
+ }));
+ $("table").hidden=!rows.length;
+ $("message").textContent=rows.length?"":"No companies match.";
+}
+try{
+ const {data:{session}}=await supabase.auth.getSession();
+ if(!session)throw new Error("Sign in to the Manager Portal first");
+ const response=await fetch("/api/main-admin-companies?view=billing",{headers:{Authorization:"Bearer "+session.access_token}});
+ data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||"Subscriptions unavailable");
+ const t=data.totals;
+ $("mrr").textContent=money(t.monthlyRevenueCents);$("arr").textContent=money(t.monthlyRevenueCents*12)+" a year";
+ $("paying").textContent=t.paying;$("subTrial").textContent=t.subscribedTrial;$("trial").textContent=t.trial;$("attention").textContent=t.needsAction;
+ $("payingUnit").textContent=t.paying===1?"company":"companies";$("trialUnit").textContent=t.trial===1?"company":"companies";$("tiles").hidden=false;$("testMode").hidden=!data.testMode;
+ $("search").addEventListener("input",render);$("filter").addEventListener("change",render);
+ render();
+}catch(error){$("message").textContent=error.message}
+</script></body></html>
