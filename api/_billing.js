@@ -133,8 +133,11 @@ export function subscriptionFields(subscription) {
     stripe_customer_id: typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id,
     stripe_item_id: item?.id || null,
     billed_employees: Number.isFinite(item?.quantity) ? item.quantity : null,
-    current_period_end: end ? new Date(end * 1000).toISOString() : null,
-    cancel_at_period_end: Boolean(subscription.cancel_at_period_end),
+    // A cancelled subscription keeps running until it ends. Stripe's flexible billing records
+    // that as an end date (cancel_at) rather than the older cancel_at_period_end flag, so
+    // accept either, and show the end date as the date access stops.
+    current_period_end: (subscription.cancel_at || end) ? new Date((subscription.cancel_at || end) * 1000).toISOString() : null,
+    cancel_at_period_end: Boolean(subscription.cancel_at_period_end || subscription.cancel_at),
     ...(subscription.trial_end ? { trial_ends_at: new Date(subscription.trial_end * 1000).toISOString() } : {})
   };
 }

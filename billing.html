@@ -35,7 +35,8 @@ function describe(b){
  if(b.subscribed){
   const label={active:"Subscribed",trialing:"Subscribed: free trial",past_due:"Payment failed",unpaid:"Payment failed",incomplete:"Payment not completed"}[b.status]||"Subscribed";
   const warn=["past_due","unpaid","incomplete"].includes(b.status)?"Your last payment didn't go through. Update your card in Manage billing to keep TYMRAK running.":b.cancelAtPeriodEnd?`Your subscription is cancelled and ends on ${day(b.currentPeriodEnd)}.`:"";
-  return {state:label,warn,dateLabel:b.status==="trialing"?"First payment":b.cancelAtPeriodEnd?"Ends":"Next payment",date:b.status==="trialing"?day(b.trialEndsAt):b.currentPeriodEnd?day(b.currentPeriodEnd):"—"};
+  if(b.cancelAtPeriodEnd)return {state:b.status==="trialing"?"Free trial: cancelled":"Subscribed: cancelled",warn,dateLabel:"Access ends",date:b.currentPeriodEnd?day(b.currentPeriodEnd):"—"};
+  return {state:label,warn,dateLabel:b.status==="trialing"?"First payment":"Next payment",date:b.status==="trialing"?day(b.trialEndsAt):b.currentPeriodEnd?day(b.currentPeriodEnd):"—"};
  }
  if(b.trialOver)return {state:"Your free trial has ended.",warn:"Subscribe to keep using TYMRAK.",dateLabel:"Trial ended",date:day(b.trialEndsAt)};
  return {state:`Free trial: ${b.trialDaysLeft} day${b.trialDaysLeft===1?"":"s"} left.`,warn:b.trialDaysLeft<=3?"Subscribe now so there's no interruption. You won't be charged before your trial ends.":"",dateLabel:"Trial ends",date:day(b.trialEndsAt)};
@@ -47,7 +48,7 @@ function render(b){
  $("dateBox").hidden=!d.date;$("dateLabel").textContent=d.dateLabel;$("date").textContent=d.date;
  $("subscribe").hidden=b.complimentary||b.subscribed;$("manage").hidden=!b.subscribed;
  $("subscribe").disabled=!b.stripeReady;
- $("hint").textContent=!b.stripeReady&&!b.complimentary&&!b.subscribed?"Online payment is being set up. Contact info@tymrak.com to subscribe.":b.subscribed?"Change your card, download invoices or cancel in Manage billing.":"";
+ $("hint").textContent=!b.stripeReady&&!b.complimentary&&!b.subscribed?"Online payment is being set up. Contact info@tymrak.com to subscribe.":b.subscribed&&b.cancelAtPeriodEnd?"Changed your mind? Open Manage billing and choose to renew.":b.subscribed?"Change your card, download invoices or cancel in Manage billing.":"";
 }
 async function go(action,button){button.disabled=true;try{const {url}=await request("/api/billing","POST",{action});location.assign(url)}catch(error){notice("error",error.message);button.disabled=false}}
 $("subscribe").addEventListener("click",()=>go("checkout",$("subscribe")));

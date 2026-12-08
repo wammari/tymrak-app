@@ -188,3 +188,15 @@ test("payment succeeded or failed: the subscription status is refreshed from Str
   assert.equal(await handleStripeEvent(cfg, { type: "invoice.paid", data: { object: { subscription: "sub_1" } } }, { stripeApi }), "ignored");
   assert.equal(saved.length, 2);
 });
+
+test("a cancellation shows with its end date, however Stripe records it", () => {
+  const item = { id: "si_1", quantity: 1, current_period_end: 1797950059 };
+  const flexible = subscriptionFields({ id: "sub_1", customer: "cus_1", status: "trialing", cancel_at: 1797950059, cancel_at_period_end: false, items: { data: [item] } });
+  assert.equal(flexible.cancel_at_period_end, true); assert.equal(flexible.current_period_end, new Date(1797950059e3).toISOString());
+  const classic = subscriptionFields({ id: "sub_1", customer: "cus_1", status: "active", cancel_at_period_end: true, items: { data: [item] } });
+  assert.equal(classic.cancel_at_period_end, true);
+  const renewed = subscriptionFields({ id: "sub_1", customer: "cus_1", status: "active", cancel_at: null, cancel_at_period_end: false, items: { data: [item] } });
+  assert.equal(renewed.cancel_at_period_end, false, "un-cancelling clears it");
+  const summary = billingSummary({ status: "trialing", stripe_subscription_id: "sub_1", cancel_at_period_end: true, current_period_end: flexible.current_period_end }, { created_at: "2026-12-08T00:00:00Z" }, 1, new Date("2026-12-10"));
+  assert.equal(summary.subscribed, true); assert.equal(summary.cancelAtPeriodEnd, true); assert.equal(summary.currentPeriodEnd, flexible.current_period_end);
+});
