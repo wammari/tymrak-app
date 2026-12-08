@@ -12,6 +12,8 @@
  <label class="stat choice"><input type="radio" name="interval" value="year"> <span>Yearly: 2 months free</span><strong id="yearlyPrice"></strong><small id="yearlySaving"></small></label></div></div>
  <p class="actions"><button id="subscribe" type="button" hidden>Subscribe</button><button id="manage" type="button" class="secondary" hidden>Manage billing</button></p>
  <p class="hint" id="hint"></p></section>
+<section id="setupBox"><h2>Assisted setup</h2><p>Prefer we set it up for you? We add your employees, draw your workplaces and geofences, connect QuickBooks and set your pay schedule, then train your manager on a short call.</p>
+ <p class="state" id="setupPrice"></p><p class="actions"><button id="setup" type="button" class="secondary">Request assisted setup</button></p><p class="hint" id="setupHint"></p></section>
 <section><h2>Pricing</h2><p class="hint">In Canadian dollars, plus applicable tax. You pay for your active employees, so the price follows your team as it grows or shrinks. On the monthly plan, changes apply from the next bill. On the yearly plan, added employees are charged for the rest of the year, and fewer employees lower the price at renewal.</p>
  <table class="prices"><thead><tr><th></th><th>Monthly</th><th>Yearly</th></tr></thead><tbody><tr><td>Up to 5 employees</td><td>$24.99</td><td>$249.90</td></tr><tr><td>6 to 10 employees</td><td>$29.99</td><td>$299.90</td></tr><tr><td>Each employee from the 11th</td><td>+ $2.50</td><td>+ $25.00</td></tr></tbody></table>
  <p class="hint">Yearly is 10 months' price for 12 months: 2 months free. Every new business starts with a one-month free trial, and no card is needed until you subscribe. If you subscribe during the trial, your first payment is when the trial ends. Payments are processed securely by Stripe; TYMRAK never sees your card number. Switch between monthly and yearly any time in Manage billing.</p></section>
@@ -44,7 +46,14 @@ function describe(b){
  if(b.trialOver)return {state:"Your free trial has ended.",warn:"Subscribe to keep using TYMRAK.",dateLabel:"Trial ended",date:day(b.trialEndsAt)};
  return {state:`Free trial: ${b.trialDaysLeft} day${b.trialDaysLeft===1?"":"s"} left.`,warn:b.trialDaysLeft<=3?"Subscribe now so there's no interruption. You won't be charged before your trial ends.":"",dateLabel:"Trial ends",date:day(b.trialEndsAt)};
 }
-function render(b){
+function renderSetup(b){
+ const done={invoiced:`Requested. We've emailed you a $${(b.setupCents/100).toFixed(2)} invoice; we'll contact you to schedule your setup.`,paid:"Requested and paid, thank you. We'll contact you to schedule your setup.",included:"Requested. We'll contact you to schedule your setup."}[b.setupStatus];
+ $("setupPrice").textContent=b.setupIncluded?"Included with your plan.":`$${(b.setupCents/100).toFixed(2)} one time, plus applicable tax. Included free with the yearly plan.`;
+ $("setup").hidden=Boolean(b.setupStatus);
+ $("setupHint").replaceChildren(done||(b.setupIncluded?"":"We'll email you an invoice you can pay online."));
+ if(b.setupInvoiceUrl){const a=document.createElement("a");a.href=b.setupInvoiceUrl;a.target="_blank";a.rel="noopener";a.textContent="View and pay the invoice";$("setupHint").append(" ",a)}
+}
+function render(b){renderSetup(b);
  const d=describe(b);
  $("state").textContent=d.state;$("warning").hidden=!d.warn;$("warning").textContent=d.warn||"";
  $("employees").textContent=String(b.employees);
@@ -61,6 +70,7 @@ function render(b){
 async function go(action,button){button.disabled=true;try{const interval=document.querySelector('input[name="interval"]:checked')?.value||"month";const {url}=await request("/api/billing","POST",action==="checkout"?{action,interval}:{action});location.assign(url)}catch(error){notice("error",error.message);button.disabled=false}}
 $("subscribe").addEventListener("click",()=>go("checkout",$("subscribe")));
 $("manage").addEventListener("click",()=>go("portal",$("manage")));
+$("setup").addEventListener("click",async()=>{const b=$("setup");b.disabled=true;try{const r=await request("/api/billing","POST",{action:"setup"});const billing=await request("/api/billing");render(billing);notice("success",r.setupStatus==="included"?"Thanks! We'll contact you to schedule your setup.":"Thanks! We've emailed you the invoice and will contact you to schedule your setup.")}catch(error){notice("error",error.message);b.disabled=false}});
 try{
  const config=await loadSupabaseConfiguration();client=createClient(config.supabaseUrl,config.supabasePublishableKey);
  const session=await request("/api/manager-session");

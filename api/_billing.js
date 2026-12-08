@@ -17,6 +17,9 @@ export function monthlyPriceCents(employees) {
   if (n <= 10) return 2999;
   return 2999 + 250 * (n - 10);
 }
+// Optional assisted setup: one time, sent as its own Stripe invoice (it's a service, so it
+// can't go through Stripe Managed Payments' digital-only checkout). Included with yearly plans.
+export const SETUP_CENTS = 9900;
 export const priceCents = (employees, interval = "month") => monthlyPriceCents(employees) * PLANS[interval].factor;
 export const dollars = cents => `$${(cents / 100).toFixed(2)}`;
 
@@ -144,6 +147,8 @@ export function billingSummary(row, company, employees, now = new Date()) {
   return { status, subscribed, complimentary: status === "complimentary", trialEndsAt: trialEnds.toISOString(), trialDaysLeft,
     trialOver: !subscribed && status !== "complimentary" && trialEnds <= now, employees, monthlyCents: monthlyPriceCents(employees),
     yearlyCents: priceCents(employees, "year"), interval: subscribed && isInterval(row?.billing_interval) ? row.billing_interval : null,
+    setupCents: SETUP_CENTS, setupStatus: row?.setup_status || null, setupInvoiceUrl: row?.setup_status === "invoiced" ? row?.setup_invoice_url || null : null,
+    setupIncluded: status === "complimentary" || (subscribed && row?.billing_interval === "year" && !row?.cancel_at_period_end),
     currentPeriodEnd: row?.current_period_end || null, cancelAtPeriodEnd: Boolean(row?.cancel_at_period_end), needsAction };
 }
 
