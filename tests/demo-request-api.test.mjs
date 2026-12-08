@@ -106,3 +106,9 @@ test("one connection can send 5 an hour; email trouble points to info@tymrak.com
     assert.match(res.payload.error, /email us at info@tymrak\.com/);
   } finally { env.restore(); }
 });
+test("free-month requests from the pricing section are labelled as trial requests", async () => {
+  const { demoRequestEmail } = await import("../api/_email.js");
+  const src = (await import("node:fs")).readFileSync(new URL("../api/demo-request.js", import.meta.url), "utf8");
+  assert.match(src, /trial: "Free trial request"/);
+  assert.match(demoRequestEmail({ topic: "Free trial request", name: "A", business: "B", email: "a@b.ca", phone: "", size: "1–10", message: "", page: "" }).subject, /^Free trial request: B \(A\)/);
+});
