@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { Readable } from "node:stream";
 import { billingSummary, monthlyPriceCents, priceCents, subscriptionFields, verifyStripeSignature } from "../api/_billing.js";
 import billing from "../api/billing.js";
-import webhook, { handleStripeEvent } from "../api/stripe-webhook.js";
+import webhook, { handleStripeEvent, includeSetupWithYearly } from "../api/stripe-webhook.js";
 import { quantityChange, syncEmployeeCounts } from "../api/billing-sync.js";
 
 const ORG = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", USER = "33333333-3333-4333-8333-333333333333";
@@ -280,4 +280,28 @@ test("a paid setup invoice is recorded", async () => {
   global.fetch = async (url, init = {}) => { if (String(url).includes("company_billing") && init.method === "POST") { saved.push(JSON.parse(init.body)); return { ok: true, status: 201, json: async () => null }; } throw new Error("unexpected " + url); };
   const out = await handleStripeEvent({ supabaseUrl: "https://example.supabase.co", secretKey: "sb_secret_test" }, { type: "invoice.paid", data: { object: { metadata: { tymrak: "assisted_setup", organization_id: ORG } } } });
   assert.equal(out, "setup_paid"); assert.equal(saved[0].setup_status, "paid");
+});
+test("moving to yearly cancels an unpaid setup invoice, or asks for a refund if it was paid", async () => {
+  configure(); const cfg = { supabaseUrl: "https://example.supabase.co", secretKey: "sb_secret_test" };
+  const run = async (row, invoiceStatus, fields = { billing_interval: "year", status: "trialing", cancel_at_period_end: false }) => {
+    const saved = [], calls = [], emails = [];
+    global.fetch = async (url, init = {}) => { url = String(url);
+      if (url.includes("company_billing") && init.method === "POST") { saved.push(JSON.parse(init.body)); return { ok: true, status: 201, json: async () => null }; }
+      if (url.includes("company_billing")) return json([row]);
+      throw new Error("unexpected " + url); };
+    const stripeApi = async (path, opts = {}) => { calls.push([path, opts.method || "GET"]); return { status: invoiceStatus }; };
+    const out = await includeSetupWithYearly(cfg, ORG, fields, { stripeApi, send: async m => emails.push(m) });
+    return { out, saved, calls, emails };
+  };
+  let r = await run({ setup_status: "invoiced", setup_invoice_id: "in_1" }, "open");
+  assert.equal(r.out, "setup_invoice_cancelled"); assert.deepEqual(r.calls[1], ["invoices/in_1/void", "POST"]);
+  assert.equal(r.saved[0].setup_status, "included"); assert.equal(r.saved[0].setup_invoice_url, null);
+  r = await run({ setup_status: "invoiced", setup_invoice_id: "in_1" }, "draft");
+  assert.deepEqual(r.calls[1], ["invoices/in_1", "DELETE"]);
+  r = await run({ setup_status: "paid", setup_invoice_id: "in_1" }, "paid");
+  assert.equal(r.out, "setup_refund_needed"); assert.equal(r.emails[0].to, "info@tymrak.com"); assert.match(r.emails[0].text, /in_1/); assert.equal(r.saved[0].setup_status, "included");
+  r = await run({ setup_status: "included", setup_invoice_id: null }, "open"); assert.equal(r.out, null); assert.equal(r.calls.length, 0);
+  r = await run({ setup_status: "invoiced", setup_invoice_id: "in_1" }, "open", { billing_interval: "month", status: "trialing" }); assert.equal(r.out, null); assert.equal(r.calls.length, 0, "monthly keeps the invoice");
+  r = await run({ setup_status: "invoiced", setup_invoice_id: "in_1" }, "open", { billing_interval: "year", status: "trialing", cancel_at_period_end: true }); assert.equal(r.out, null, "a cancelled yearly plan keeps the invoice");
+  r = await run({ setup_status: "invoiced", setup_invoice_id: "in_1" }, "void"); assert.equal(r.out, null);
 });
