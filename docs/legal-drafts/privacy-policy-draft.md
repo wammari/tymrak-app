@@ -1,7 +1,7 @@
 # TYMRAK Privacy Policy (DRAFT for legal review)
 
 > **Not legal advice and not yet publishable.** This draft was written from what the product actually stores and which
-> services it uses on 19 November 2026. A lawyer who knows Canadian privacy law must review it before it is published
+> services it uses on 19 November 2026, updated on 9 December 2026 (clock-in checks, billing, notification emails). A lawyer who knows Canadian privacy law must review it before it is published
 > or linked from the App Store.
 
 ## Notes for the reviewer (delete before publishing)
@@ -12,7 +12,22 @@ Facts the draft relies on, so they can be checked:
   edge processing may occur outside Canada. Email is sent through Resend. Confirm where each provider processes data
   and whether a cross-border statement is needed (including for Quebec, Law 25).
 - There is **no advertising, no third-party analytics and no tracking** in the app.
-- Location is read **only when an employee taps a clock button**, never in the background.
+- Location is read **only when an employee taps a clock or break button**, never in the background.
+- **Clock-in checks** (added December 2026): with each punch the server also records the IP address it came from, the
+  approximate location of that network (city and coordinates estimated by the hosting provider, Vercel, from the IP
+  address), whether it came from the phone app or a computer browser, the browser or app name, and automatic flags for the
+  employer (for example "clocked from a computer", "network far from the workplace", "identical coordinates repeated",
+  "unusually precise location", "impossible travel"). An employer can also require punches to come from its workplace
+  internet connection (allowed network addresses). Punches are allowed but flagged; nothing is decided automatically.
+- **Billing** (added December 2026): businesses subscribe through Stripe. TYMRAK stores the Stripe customer and
+  subscription IDs, plan, status, dates, billed employee count and assisted-setup status. Card details are entered on
+  Stripe's pages; TYMRAK never receives full card numbers. Stripe Managed Payments is on in the Stripe account (Stripe's
+  affiliate Link is then the seller of record for subscription payments); the owner is confirming with the accountant
+  whether it stays on.
+- **Emails** (Resend) now also include notifications: timecard approved (to the employee), missed punches (to admins and
+  managers), and free-trial reminders and setup requests (to company admins and to TYMRAK).
+- **Website form** (tymrak.com): demo, free-month and partnership requests (name, business, email, optional phone,
+  company size and message) are emailed to info@tymrak.com and not stored in the database.
 - There is **no automatic deletion**. Records stay until the employer decides otherwise. The in-app deletion text promises
   a manager will process a request within 30 days (a UI promise, not an automatic timer).
 - Time Off (vacation requests, notes, balances and decisions) was added in November 2026 and is covered below.
@@ -61,12 +76,15 @@ For questions about how TYMRAK handles information, contact us using the details
 | Sign-in details | Your password (stored only in protected, hashed form), sign-in and session records | You |
 | Employment details | Position, department, province of work, hire date, employment status, termination date and reason | Your employer |
 | Time records | Clock in and clock out times, the source of each entry, notes added to an entry | You, or a manager correcting a record |
-| Location at clock time | Your device's latitude, longitude and accuracy at the moment you tap a clock button, and the name of the workplace it matched | Your device, with your permission |
+| Location at clock time | Your device's latitude, longitude and accuracy at the moment you tap a clock or break button, and the name of the workplace it matched | Your device, with your permission |
+| Network and device at clock time | The IP address the punch came from, the approximate location of that network (city and estimated coordinates), whether it was made in the TYMRAK app or a computer browser, the browser or app name, and automatic flags that help your employer review unusual punches | Automatically, with each punch |
 | Workplace details | Workplace name, address, map position and the allowed distance (geofence) | Your employer's managers |
 | Time off | Vacation request dates (full or half days), any note you write, the status, the manager's decision and note, and your balance | You and your manager |
 | Timecard approvals | Pay period, approval status, who approved or reopened it and when, and any reason given | Your managers |
 | Hourly pay rate (only if your employer's admin enters it) | Your hourly rate and the date each rate started, used to show your employer an estimate of gross pay for each pay period. You and managers don't see it; only your employer's admins do | Your employer's admins |
 | Accounting connection (only if your employer connects QuickBooks Online) | Which QuickBooks company is connected, which QuickBooks employee you were matched to, and which of your approved hours were sent there | Your employer's admin and QuickBooks |
+| Billing (about the business, not its employees) | The plan, subscription status and dates, the number of employees billed, invoices and the billing contact's name, email and address. Card details are entered on our payment processor's pages; we never receive full card numbers | The business's administrators and our payment processor |
+| Website enquiries | If you use the form on tymrak.com: your name, business, email, phone (optional), company size and message | You |
 | Account deletion requests | That you asked for deletion, when, and when it was processed | You and your manager |
 | Technical records | Basic server logs such as IP address, device and browser type, and error records | Automatically |
 
@@ -74,9 +92,14 @@ We do not collect your location at any other time, and we do not track you in th
 
 ## 3. Location
 
-When you tap **Clock in** or **Clock out**, TYMRAK asks your device for your precise location once, so your employer can see
-that the entry was made at the workplace. Your device asks for your permission first. If you decline, you cannot clock
-at a workplace that requires a location check. We store the coordinates with that time entry. We do not use location for
+When you tap **Clock in**, **Clock out** or a break button, TYMRAK asks your device for your precise location once, so your
+employer can see that the entry was made at the workplace. Your device asks for your permission first. If you decline, you
+cannot clock at a workplace that requires a location check. We store the coordinates with that time entry.
+
+With each punch we also record the network it came from (its IP address and the approximate location of that network) and
+whether it came from the TYMRAK app or a computer browser. TYMRAK compares these with the workplace and flags unusual
+punches for your employer to review, for example a punch made from a network far from the workplace. Your employer can also
+require punches to come from the workplace's own internet connection. We do not use location or network information for
 advertising or for any purpose other than verifying clock entries.
 
 ## 4. How we use information
@@ -84,7 +107,9 @@ advertising or for any purpose other than verifying clock entries.
 - To provide the service: sign-in, clocking, timecards, approvals, time off and balances.
 - To let employers and managers run payroll preparation, scheduling and time off.
 - If your employer's admins enter hourly rates, to show them an estimate of gross pay for each pay period.
-- To send account emails, such as invitations, activation links and password resets.
+- To send account emails, such as invitations, activation links and password resets, and service notifications, such as a
+  timecard being approved, missed punches (to managers) and billing reminders (to a business's administrators).
+- To bill businesses for their subscription and answer enquiries sent through our website.
 - To keep the service secure, prevent misuse and fix problems.
 - To meet legal obligations.
 
@@ -109,8 +134,9 @@ We use these providers to run TYMRAK. They handle information only to provide th
 | Provider | What it does |
 |---|---|
 | Supabase | Database and sign-in. The TYMRAK database is hosted in Canada. |
-| Vercel | Hosts and serves the web app. |
-| Resend | Sends account emails (invitations, activation and password reset). |
+| Vercel | Hosts and serves the web app, and estimates the approximate location of the network each punch comes from. |
+| Resend | Sends account emails (invitations, activation and password reset) and service notifications (for example timecard approvals, missed punches and billing reminders). |
+| Stripe | Processes businesses' subscription payments and invoices. Card details are entered directly with Stripe. Stripe receives the business's billing contact and address, not employees' time records. [REVIEWER: keep only if Stripe Managed Payments stays on: For subscription payments, Stripe's affiliate Link acts as the seller of record.] |
 | Intuit (QuickBooks Online) | Only for employers who connect it: receives approved regular hours to the employer's own QuickBooks company. Intuit's own privacy policy covers information once it is in QuickBooks. |
 | OpenStreetMap, Photon (Komoot) and unpkg | Show the map and address search to managers setting up workplaces. Your clock locations are not sent to these services. A manager's address search text and the map area they view are, along with the manager's IP address. |
 
