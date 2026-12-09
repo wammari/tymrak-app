@@ -1,4 +1,5 @@
 // Tymrak's own notification emails (sign-in invitations go through Supabase instead).
+import { SETUP_CENTS } from "./_billing.js";
 // Sent with Resend from the same address as the invitations. Best effort: if email isn't
 // configured or Resend is unavailable, the caller carries on and tells the admin.
 
@@ -7,14 +8,14 @@ const FROM = "TYMRAK <invite@tymrak.com>";
 export const REPLY_TO = "info@tymrak.com";
 const escape = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
-export async function sendEmail({ to, subject, html, text }, env = process.env) {
+export async function sendEmail({ to, subject, html, text, replyTo }, env = process.env) {
   const key = env.RESEND_API_KEY;
   if (!key) return { sent: false, reason: "not_configured" };
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: FROM, reply_to: REPLY_TO, to: [to], subject, html, text })
+      body: JSON.stringify({ from: FROM, reply_to: replyTo || REPLY_TO, to: [to], subject, html, text })
     });
     return response.ok ? { sent: true } : { sent: false, reason: `status_${response.status}` };
   } catch {
@@ -99,6 +100,22 @@ ${button(link, "Fix in Timecards")}
   return { subject, html, text };
 }
 
+// A visitor's demo or partnership request from the tymrak.com contact form, sent to the
+// support mailbox. Every value comes from a stranger, so all of it is escaped.
+export function demoRequestEmail({ topic, name, business, email, phone, size, message, page }) {
+  const subject = `${topic}: ${business} (${name})`.replace(/[\r\n]+/g, " ").slice(0, 160);
+  const rows = [["Topic", topic], ["Name", name], ["Business", business], ["Email", email], ["Phone", phone], ["Employees", size], ["Sent from", page]]
+    .filter(([, value]) => value);
+  const text = rows.map(([label, value]) => `${label}: ${value}`).join("\n") + (message ? `\n\nMessage:\n${message}` : "") +
+    "\n\nReply to this email to answer them directly.\n";
+  const html = frame(`<p style="margin-top:0"><strong>New ${escape(topic.toLowerCase())}</strong> from the tymrak.com contact form.</p>
+<table style="border-collapse:collapse;font-size:14px">${rows.map(([label, value]) =>
+  `<tr><td style="padding:5px 16px 5px 0;color:#716254;vertical-align:top">${escape(label)}</td><td style="padding:5px 0"><strong>${escape(value)}</strong></td></tr>`).join("")}</table>
+${message ? `<p style="margin:16px 0 4px;color:#716254">Message</p><div style="white-space:pre-wrap;background:#fbf8f3;border:1px solid #eadfd2;border-radius:8px;padding:12px">${escape(message)}</div>` : ""}
+<p style="color:#716254;font-size:13px">Reply to this email to answer them directly.</p>`);
+  return { subject, html, text };
+}
+
 // "You've been added to <business>": for someone who already has a TYMRAK sign-in.
 export function addedToBusinessEmail({ firstName, companyName, siteUrl, activated }) {
   const signIn = `${siteUrl}/login.html`;
@@ -116,5 +133,34 @@ export function addedToBusinessEmail({ firstName, companyName, siteUrl, activate
 ${activated ? `<p><a href="${escape(signIn)}" style="display:inline-block;background:#8d5316;color:#fff;text-decoration:none;padding:11px 20px;border-radius:7px;font-weight:bold">Sign in to TYMRAK</a></p>` : ""}
 <p style="color:#716254;font-size:13px">If you don't work for ${escape(companyName)}, contact them or email info@tymrak.com.</p>
 </div></div>`;
+  return { subject, html, text };
+}
+
+// To the TYMRAK mailbox: a company asked for assisted setup.
+export function assistedSetupEmail({ companyName, adminEmail, included, invoiceUrl, employees }) {
+  const how = included ? "Included with their yearly plan (no invoice)." : `Invoice sent for $${(SETUP_CENTS / 100).toFixed(2)}${invoiceUrl ? `: ${invoiceUrl}` : ""}.`;
+  const subject = `Assisted setup requested: ${companyName}`.replace(/[\r\n]+/g, " ").slice(0, 160);
+  const text = `${companyName} asked for assisted setup.\n\nAdmin: ${adminEmail}\nActive employees: ${employees}\n${how}\n\nReply to this email to contact the admin and schedule it.\n`;
+  const html = frame(`<p style="margin-top:0"><strong>${escape(companyName)}</strong> asked for assisted setup.</p>
+<table style="border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 16px 5px 0;color:#716254">Admin</td><td><strong>${escape(adminEmail)}</strong></td></tr>
+<tr><td style="padding:5px 16px 5px 0;color:#716254">Active employees</td><td><strong>${escape(String(employees))}</strong></td></tr>
+<tr><td style="padding:5px 16px 5px 0;color:#716254">Payment</td><td><strong>${escape(how)}</strong></td></tr></table>
+<p style="color:#716254;font-size:13px">Reply to this email to contact the admin and schedule it.</p>`);
+  return { subject, html, text };
+}
+
+// To a company's admins: the free trial ends soon, or has ended (with the grace period).
+export function trialReminderEmail({ companyName, kind, endsAt, lockAt, siteUrl }) {
+  const day = iso => new Date(iso).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Toronto" });
+  const billing = `${siteUrl}/billing.html`;
+  const subject = (kind === "ended" ? `Your TYMRAK free trial has ended: subscribe by ${day(lockAt)}`
+    : kind === "1d" ? `Your TYMRAK free trial ends tomorrow` : `Your TYMRAK free trial ends in 7 days`).slice(0, 160);
+  const lead = kind === "ended"
+    ? `The free trial for ${companyName} ended on ${day(endsAt)}. Everything keeps working until ${day(lockAt)}. After that, TYMRAK becomes read only: you can still view and export your records, but employees can't clock in until you subscribe.`
+    : `The free trial for ${companyName} ends on ${day(endsAt)}. Subscribe before then to keep your team clocking in without interruption. If you subscribe now, your first payment is still on the day the trial ends.`;
+  const text = `Hello,\n\n${lead}\n\nSubscribe on your Billing page: ${billing}\n\nQuestions? Reply to this email.\n`;
+  const html = frame(`<p style="margin-top:0">Hello,</p><p>${escape(lead)}</p>
+<p><a href="${escape(billing)}" style="display:inline-block;background:#8d5316;color:#fff;text-decoration:none;padding:11px 20px;border-radius:7px;font-weight:bold">Subscribe to TYMRAK</a></p>
+<p style="color:#716254;font-size:13px">Monthly from $24.99, or yearly with 2 months free. Questions? Reply to this email.</p>`);
   return { subject, html, text };
 }

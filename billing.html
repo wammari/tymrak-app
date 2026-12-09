@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><head><script src="/api-base.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Billing | TYMRAK</title>
+<style>body{font:16px system-ui;background:#fbf8f3;color:#35271e;margin:0}main{max-width:960px;margin:32px auto;padding:24px}a{color:#70400e}section{background:white;border:1px solid #e4d7c7;border-radius:12px;padding:24px;margin:20px 0}h2{margin-top:0}label{display:block;margin:14px 0 6px;font-weight:600}input,select{display:block;box-sizing:border-box;width:100%;padding:10px;font:inherit;border:1px solid #cbbca9;border-radius:6px;background:white}input[type=checkbox],input[type=radio]{display:inline;width:auto;margin:0 8px 0 0}button{font:inherit;padding:10px 18px;background:#8d5316;color:white;border:0;border-radius:6px;cursor:pointer}button:disabled{opacity:.55;cursor:default}.secondary{background:white;color:#8d5316;border:1px solid #8d5316;padding:7px 12px}.danger{background:white;color:#9b1c1c;border:1px solid #9b1c1c;padding:7px 12px}.row{display:grid;grid-template-columns:1fr 1fr;gap:16px}.choice{display:flex;gap:20px;flex-wrap:wrap;margin:6px 0 4px}.choice label{font-weight:400;margin:0;display:flex;align-items:center}.hint{color:#716254;font-size:14px;margin:6px 0}.places{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;margin-top:6px}.places label{font-weight:400;margin:0;display:flex;align-items:center}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #eee;vertical-align:top;font-size:15px}th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#716254}.badge{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700}.badge.invited{background:#fff4df;color:#9a6700}.badge.active{background:#e8f7ef;color:#176b36}.muted{color:#716254;font-size:14px}.actions{display:flex;gap:8px;flex-wrap:wrap}.edit{background:#fbf8f3;border:1px solid #e4d7c7;border-radius:8px;padding:14px;margin-top:10px}.notice{padding:12px 14px;border-radius:8px;margin:12px 0;display:none}.notice.success{display:block;background:#e8f7ee;color:#176b36}.notice.error{display:block;background:#fdeaea;color:#a32020}[hidden]{display:none!important}@media(max-width:640px){.row{grid-template-columns:1fr}main{padding:16px}th:nth-child(3),td:nth-child(3){display:none}}.plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:14px 0}.stat{background:#fbf8f3;border:1px solid #e4d7c7;border-radius:10px;padding:14px}.stat span{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#716254}.stat strong{font-size:22px}.state{font-size:17px;margin:4px 0 0}.warn{background:#fff4df;border:1px solid #f0d49a;border-radius:8px;padding:12px 14px;margin:12px 0}.prices td:not(:first-child),.prices th{text-align:right;font-weight:700}.prices th{font-size:12px;text-transform:uppercase;color:#716254}.choice{cursor:pointer;display:block}.choice input{width:auto;margin:0 6px 0 0}.choice small{display:block;color:#716254}.choice:has(input:checked){border-color:#8d5316;box-shadow:0 0 0 2px #8d531633}</style>
+<meta name="theme-color" content="#351b0c"><link rel="stylesheet" href="/tymrak-theme.css"><script src="/support.js" defer></script></head>
+<body class="workspace-page"><main><a class="brand-home" href="/manager.html" aria-label="TYMRAK manager portal"><span class="tymrak-brand-mark"><img src="/tymrak-logo.png" alt="TYMRAK — Time. Tracked Right." width="526" height="396"></span></a><a href="/manager.html">← Manager portal</a>
+<h1>Billing</h1><p>Your TYMRAK subscription for <strong id="companyName">this business</strong>.</p>
+<div id="notice" class="notice" role="status">Loading billing…</div>
+<div id="app" hidden>
+<section><h2>Your plan</h2><p class="state" id="state"></p><div id="warning" class="warn" hidden></div>
+ <div class="plan"><div class="stat"><span>Active employees</span><strong id="employees"></strong></div><div class="stat"><span id="priceLabel">Monthly price</span><strong id="price"></strong></div><div class="stat" id="dateBox"><span id="dateLabel"></span><strong id="date"></strong></div></div>
+ <div id="choose" hidden><p class="state" style="font-size:15px">Choose how you'd like to pay:</p>
+ <div class="plan"><label class="stat choice"><input type="radio" name="interval" value="month" checked> <span>Monthly</span><strong id="monthlyPrice"></strong><small>per month</small></label>
+ <label class="stat choice"><input type="radio" name="interval" value="year"> <span>Yearly: 2 months free</span><strong id="yearlyPrice"></strong><small id="yearlySaving"></small></label></div></div>
+ <p class="actions"><button id="subscribe" type="button" hidden>Subscribe</button><button id="manage" type="button" class="secondary" hidden>Manage billing</button></p>
+ <p class="hint" id="hint"></p></section>
+<section id="setupBox"><h2>Assisted setup</h2><p>Prefer we set it up for you? We add your employees, draw your workplaces and geofences, connect QuickBooks and set your pay schedule, then train your manager on a short call.</p>
+ <p class="state" id="setupPrice"></p><p class="actions"><button id="setup" type="button" class="secondary">Request assisted setup</button></p><p class="hint" id="setupHint"></p></section>
+<section><h2>Pricing</h2><p class="hint">In Canadian dollars, plus applicable tax. You pay for your active employees, so the price follows your team as it grows or shrinks. On the monthly plan, changes apply from the next bill. On the yearly plan, added employees are charged for the rest of the year, and fewer employees lower the price at renewal.</p>
+ <table class="prices"><thead><tr><th></th><th>Monthly</th><th>Yearly</th></tr></thead><tbody><tr><td>Up to 5 employees</td><td>$24.99</td><td>$249.90</td></tr><tr><td>6 to 10 employees</td><td>$29.99</td><td>$299.90</td></tr><tr><td>Each employee from the 11th</td><td>+ $2.50</td><td>+ $25.00</td></tr></tbody></table>
+ <p class="hint">Yearly is 10 months' price for 12 months: 2 months free. Every new business starts with a one-month free trial, and no card is needed until you subscribe. If you subscribe during the trial, your first payment is when the trial ends. Payments are processed securely by Stripe; TYMRAK never sees your card number. Switch between monthly and yearly any time in Manage billing.</p></section>
+</div></main>
+<script type="module">
+import {loadSupabaseConfiguration} from "./supabase-config.js";
+import {createClient} from "/supabase-js.bundle.js";
+import {needsCompanyChoice,showCompanyPicker} from "./company-picker.js";
+const $=id=>document.getElementById(id);
+const selectedCompanyId=sessionStorage.getItem("tymrak-company-id");
+let client;
+const money=cents=>`$${(cents/100).toFixed(2)}`;
+const day=iso=>new Date(iso).toLocaleDateString("en-CA",{month:"long",day:"numeric",year:"numeric"});
+function notice(type,text){const n=$("notice");n.className="notice "+type;n.textContent=text}
+async function request(url,method="GET",body){
+ const {data:{session}}=await client.auth.getSession();if(!session)throw new Error("Sign in to the Manager Portal first.");
+ const response=await fetch(url,{method,headers:{Authorization:`Bearer ${session.access_token}`,"Content-Type":"application/json",...(selectedCompanyId?{"x-tymrak-organization-id":selectedCompanyId}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||"Billing is unavailable. Please try again.");
+ return data;
+}
+function describe(b){
+ if(b.complimentary)return {state:"Complimentary access: there's nothing to pay.",dateLabel:"",date:""};
+ if(b.subscribed){
+  const label={active:"Subscribed",trialing:"Subscribed: free trial",past_due:"Payment failed",unpaid:"Payment failed",incomplete:"Payment not completed"}[b.status]||"Subscribed";
+  const warn=["past_due","unpaid","incomplete"].includes(b.status)?"Your last payment didn't go through. Update your card in Manage billing to keep TYMRAK running.":b.cancelAtPeriodEnd?`Your subscription is cancelled and ends on ${day(b.currentPeriodEnd)}.`:"";
+  if(b.cancelAtPeriodEnd)return {state:b.status==="trialing"?"Free trial: cancelled":"Subscribed: cancelled",warn,dateLabel:"Access ends",date:b.currentPeriodEnd?day(b.currentPeriodEnd):"—"};
+  return {state:label,warn,dateLabel:b.status==="trialing"?"First payment":"Next payment",date:b.status==="trialing"?day(b.trialEndsAt):b.currentPeriodEnd?day(b.currentPeriodEnd):"—"};
+ }
+ if(b.trialOver)return {state:"Your free trial has ended.",warn:"Subscribe to keep using TYMRAK.",dateLabel:"Trial ended",date:day(b.trialEndsAt)};
+ return {state:`Free trial: ${b.trialDaysLeft} day${b.trialDaysLeft===1?"":"s"} left.`,warn:b.trialDaysLeft<=3?"Subscribe now so there's no interruption. You won't be charged before your trial ends.":"",dateLabel:"Trial ends",date:day(b.trialEndsAt)};
+}
+function renderSetup(b){
+ const done={invoiced:`Requested. We've emailed you a $${(b.setupCents/100).toFixed(2)} invoice; we'll contact you to schedule your setup.`,paid:"Requested and paid, thank you. We'll contact you to schedule your setup.",included:"Requested. We'll contact you to schedule your setup."}[b.setupStatus];
+ $("setupPrice").textContent=b.setupIncluded?"Included with your plan.":`$${(b.setupCents/100).toFixed(2)} one time, plus applicable tax. Included free with the yearly plan.`;
+ $("setup").hidden=Boolean(b.setupStatus);
+ $("setupHint").replaceChildren(done||(b.setupIncluded?"":"We'll email you an invoice you can pay online."));
+ if(b.setupInvoiceUrl){const a=document.createElement("a");a.href=b.setupInvoiceUrl;a.target="_blank";a.rel="noopener";a.textContent="View and pay the invoice";$("setupHint").append(" ",a)}
+}
+function render(b){renderSetup(b);
+ const d=describe(b);
+ $("state").textContent=d.state;$("warning").hidden=!d.warn;$("warning").textContent=d.warn||"";
+ $("employees").textContent=String(b.employees);
+ const yearlyPlan=b.interval==="year";$("priceLabel").textContent=yearlyPlan?"Yearly price":"Monthly price";
+ $("price").textContent=b.complimentary?"$0.00":money(yearlyPlan?b.yearlyCents:b.monthlyCents);
+ $("monthlyPrice").textContent=money(b.monthlyCents);$("yearlyPrice").textContent=money(b.yearlyCents);
+ $("yearlySaving").textContent=`per year: you save ${money(b.monthlyCents*12-b.yearlyCents)}`;
+ $("choose").hidden=b.complimentary||b.subscribed;
+ $("dateBox").hidden=!d.date;$("dateLabel").textContent=d.dateLabel;$("date").textContent=d.date;
+ $("subscribe").hidden=b.complimentary||b.subscribed;$("manage").hidden=!b.subscribed;
+ $("subscribe").disabled=!b.stripeReady;
+ $("hint").textContent=!b.stripeReady&&!b.complimentary&&!b.subscribed?"Online payment is being set up. Contact info@tymrak.com to subscribe.":b.subscribed&&b.cancelAtPeriodEnd?"Changed your mind? Open Manage billing and choose to renew.":b.subscribed?"Change your card, download invoices or cancel in Manage billing.":"";
+}
+async function go(action,button){button.disabled=true;try{const interval=document.querySelector('input[name="interval"]:checked')?.value||"month";const {url}=await request("/api/billing","POST",action==="checkout"?{action,interval}:{action});location.assign(url)}catch(error){notice("error",error.message);button.disabled=false}}
+$("subscribe").addEventListener("click",()=>go("checkout",$("subscribe")));
+$("manage").addEventListener("click",()=>go("portal",$("manage")));
+$("setup").addEventListener("click",async()=>{const b=$("setup");b.disabled=true;try{const r=await request("/api/billing","POST",{action:"setup"});const billing=await request("/api/billing");render(billing);notice("success",r.setupStatus==="included"?"Thanks! We'll contact you to schedule your setup.":"Thanks! We've emailed you the invoice and will contact you to schedule your setup.")}catch(error){notice("error",error.message);b.disabled=false}});
+try{
+ const config=await loadSupabaseConfiguration();client=createClient(config.supabaseUrl,config.supabasePublishableKey);
+ const session=await request("/api/manager-session");
+ if(needsCompanyChoice(session)){if(showCompanyPicker(session,{what:"billing"}))throw Object.assign(new Error(""),{picker:true});throw new Error("You aren't an admin of any business yet.")}
+ const billing=await request("/api/billing");$("companyName").textContent=billing.company;render(billing);
+ if(new URLSearchParams(location.search).get("subscribed"))notice("success","Thank you! Your subscription is set up. It can take a minute to show here.");else $("notice").className="notice";
+ $("app").hidden=false;
+}catch(error){if(!error.picker)notice("error",error.message)}
+</script></body></html>

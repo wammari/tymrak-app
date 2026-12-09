@@ -70,6 +70,7 @@ export default async function handler(req, res) {
     let punches = [];
     let approvals = [];
     let corrections = [];
+    let locations = [];
     if (employeeIds.length) {
       const earliest = Math.min(...employees.map(employee => {
         const zone = PROVINCE_TIME_ZONES[employee.province] || "America/Toronto";
@@ -99,6 +100,17 @@ export default async function handler(req, res) {
         console.error("Manager timecard corrections unavailable", { stage: "corrections_query", resource: "punch_corrections" });
         corrections = [];
       }
+      // Where each punch was made, with any flags for the manager to review. Without the
+      // database change (older columns only) the timecard just shows no locations.
+      try {
+        const punchIds = punches.map(punch => punch.id);
+        for (let i = 0; i < punchIds.length; i += 200) {
+          locations.push(...await databaseRows(`${supabaseUrl}/rest/v1/punch_location_verifications?punch_id=in.(${punchIds.slice(i, i + 200).map(Number).filter(Number.isFinite).join(",")})&select=punch_id,workplace_name,distance_metres,accuracy_metres,latitude,longitude,network_city,network_distance_km,device_kind,flags`, databaseHeaders(secretKey)));
+        }
+      } catch {
+        console.error("Manager timecard punch locations unavailable", { stage: "locations_query", resource: "punch_location_verifications" });
+        locations = [];
+      }
     }
     // Pay rates: admins only. Managers' responses never include rates or pay.
     const isAdmin = authorization.role === "admin";
@@ -118,6 +130,15 @@ export default async function handler(req, res) {
       id: c.id, punchId: c.punch_id === null || c.punch_id === undefined ? null : String(c.punch_id), action: c.action,
       beforeType: c.before_type, beforeAt: c.before_at, afterType: c.after_type, afterAt: c.after_at,
       beforeLocation: c.before_location, reason: c.reason, correctedBy: c.corrected_by_label || null, correctedAt: c.corrected_at }));
+    const locationsFor = employeePunches => {
+      const ids = new Set(employeePunches.map(punch => String(punch.id)));
+      const found = Object.fromEntries(locations.filter(l => ids.has(String(l.punch_id))).map(l => [String(l.punch_id), {
+        workplace: l.workplace_name, distanceMetres: Math.round(l.distance_metres), accuracyMetres: Math.round(l.accuracy_metres),
+        latitude: l.latitude, longitude: l.longitude, networkCity: l.network_city || null,
+        networkDistanceKm: l.network_distance_km === null || l.network_distance_km === undefined ? null : Math.round(l.network_distance_km),
+        device: l.device_kind || null, flags: l.flags || [] }]));
+      return { punchLocations: found, flaggedPunches: Object.values(found).filter(l => l.flags.length).length };
+    };
     const cards = employees.map(employee => {
       const employeePunches = punches.filter(punch => punch.employee_id === employee.id);
       const applicable = rules.filter(rule => rule.province_code === employee.province && rule.effective_from <= endKey && (!rule.effective_to || rule.effective_to >= startKey));
@@ -149,7 +170,7 @@ export default async function handler(req, res) {
         error.diagnosticLogged = true;
         throw error;
       }
-      return withPay({ ...summarizeEmployee(employee, employeePunches, applicable[0], period),
+      return withPay({ ...summarizeEmployee(employee, employeePunches, applicable[0], period), ...locationsFor(employeePunches),
         approvalStatus: approval ? "Approved" : "Not approved", approval: approval || null, sentToAccounting,
         corrections: correctionsFor(employee),
           // The signed-in person's own timecard: someone else must approve or reopen it.

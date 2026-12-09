@@ -123,6 +123,32 @@ body {
     color: #8a5a00;
 }
 
+.reminder-row {
+    margin-top: 18px;
+    display: flex;
+    justify-content: center;
+}
+
+.reminder-setting {
+    display: inline-flex;
+    gap: 10px;
+    align-items: flex-start;
+    max-width: 420px;
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.4;
+    color: #6b5a4b;
+    cursor: pointer;
+}
+
+.reminder-setting input {
+    width: 20px;
+    height: 20px;
+    margin: 1px 0 0;
+    flex: 0 0 auto;
+    accent-color: #8d5316;
+}
+
 .button-area {
     display: flex;
     justify-content: center;
@@ -355,6 +381,7 @@ h2 {
 .timeoff-submit{padding:12px 20px;border:0;border-radius:9px;background:#8d5316;color:#fff;font-weight:700;cursor:pointer}.timeoff-submit:disabled{opacity:.6;cursor:not-allowed}
 .timeoff-note{margin:12px 0 0;padding:11px;border-radius:8px;display:none}.timeoff-note.ok{display:block;background:#eaf6ec;color:#1d5c2e}.timeoff-note.bad{display:block;background:#fdecea;color:#b42318}
 .timeoff-list{list-style:none;margin:20px 0 0;padding:0}.timeoff-list li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #e4d7c7}.timeoff-list .when{font-weight:600}.timeoff-list .meta{font-size:13px;color:#716254}.timeoff-cancel{border:0;background:none;color:#b42318;font-weight:600;cursor:pointer;text-decoration:underline}
+.paused-note{margin:0;padding:14px 16px;border-radius:10px;background:#fbe3e1;color:#8f1f17;font-weight:600;line-height:1.45;text-align:center}
 </style>
 
 <meta name="theme-color" content="#351b0c"><link rel="stylesheet" href="/tymrak-theme.css">
@@ -416,12 +443,14 @@ h2 {
 
     <div id="message" class="message"></div>
 
+    <div id="reminderSetting" class="reminder-row" hidden></div>
+
 </div>
 
 </section>
 <section class="card">
 
-<p>Location is checked when you clock in, clock out, or start/end a break. Allow browser location access. Your reported location must be inside an assigned workplace.</p>
+<p id="locationNote">Location is checked when you clock in, clock out, or start/end a break. Allow browser location access. Your reported location must be inside an assigned workplace.</p>
 <h2>Work Summary</h2><p id="summaryScope">Today, including any active overnight shift.</p>
 
 <div class="summary-grid">
@@ -482,6 +511,7 @@ import { createPunchClient } from "./punch-client.js";
 import { mountAccountDeletion } from "./account-deletion-ui.js";
 import { businessHeaders, businessSwitcher, chosenBusiness, loadMyBusinesses, showBusinessPicker } from "./employee-business.js";
 import { capturePunchLocation } from "./geolocation.js";
+import { clearReminders, mountReminderSetting, remindersPlugin, syncReminders } from "./native-reminders.js";
 import { loadSupabaseConfiguration } from "./supabase-config.js";
 const deploymentConfiguration = await loadSupabaseConfiguration();
 const SUPABASE_URL = deploymentConfiguration.supabaseUrl;
@@ -538,6 +568,9 @@ const logoutButton =
 
 let employee = null;
 
+let locationRequired = true;
+let locationNoteText = "Location is checked when you clock in, clock out, or start/end a break. Allow browser location access. Your reported location must be inside an assigned workplace.";
+
 let currentStatus =
     "not_clocked_in";
 
@@ -546,6 +579,7 @@ let lastPunchId = null;
 let workTimeZone = "America/Toronto";
 let punchClient = null;
 let punchBusy = false;
+let accountPaused = false;
 async function punchRequest(method, body) {
     const {data,error} = await supabase.auth.getSession();
     if(error || !data.session) throw new Error("Session expired. Please sign in again.");
@@ -715,6 +749,14 @@ function updateStatusDisplay() {
     workStatus.className =
         "status status-off";
 
+
+    if (accountPaused) {
+        const paused = document.createElement("p");
+        paused.className = "paused-note";
+        paused.textContent = "Your employer's TYMRAK account is paused, so you can't clock in right now. Please contact your manager.";
+        buttonArea.appendChild(paused);
+        return;
+    }
 
     buttonArea.appendChild(
         createButton(
@@ -931,7 +973,15 @@ async function loadTodaysPunches() {
     const data = response.body.punches;
     workTimeZone = response.body.timeZone;
     lastPunchId = response.body.lastPunch?.id || null;
+    accountPaused = response.body.accountPaused === true;
+    // Some companies don't require a workplace location to clock in: then don't ask for it.
+    locationRequired = response.body.locationRequired !== false;
+    document.getElementById("locationNote").textContent = locationRequired
+        ? locationNoteText
+        : "Your company doesn't require a location to clock in, so TYMRAK won't ask for it.";
     currentStatus = determineStatus(response.body.lastPunch);
+    // Phone app only: plan the clock-out / break reminders for this state.
+    syncReminders({ status: currentStatus, punches: data || [], lastPunch: response.body.lastPunch, timeZone: workTimeZone });
     document.getElementById("summaryScope").textContent =
         `Work date ${response.body.workDate} (${workTimeZone}), including any active overnight shift.`;
 todayPunches = data || [];
@@ -1116,7 +1166,7 @@ async function loadEmployee() {
             return;
         }
 
-        punchClient = createPunchClient({request:punchRequest,storage:localStorage,captureLocation:capturePunchLocation,
+        punchClient = createPunchClient({request:punchRequest,storage:localStorage,captureLocation:() => locationRequired ? capturePunchLocation() : Promise.resolve(undefined),
             key:`tymrak-pending-punch:${deploymentConfiguration.supabaseUrl}:${employee.id}`,
             randomUUID:()=>crypto.randomUUID()});
         await loadTodaysPunches();
@@ -1172,6 +1222,15 @@ async function recordPunch(punchType, button) {
     } finally { punchBusy=false; }
 }
 
+if (remindersPlugin()) {
+    locationNoteText = document.getElementById("locationNote").textContent =
+        "Location is checked only when you clock in, clock out, or start/end a break. Allow location for TYMRAK when your phone asks. You must be inside an assigned workplace.";
+}
+mountReminderSetting(document.getElementById("reminderSetting"), on => {
+    if (!on) clearReminders();
+    else if (employee) loadTodaysPunches().catch(() => {});
+});
+
 timecardButton.addEventListener(
     "click",
     () => {
@@ -1182,6 +1241,10 @@ timecardButton.addEventListener(
 logoutButton.addEventListener(
     "click",
     async () => {
+
+        await clearReminders();
+
+        try { localStorage.removeItem("tymrak-app-mode"); } catch {}
 
         await supabase.auth
             .signOut();

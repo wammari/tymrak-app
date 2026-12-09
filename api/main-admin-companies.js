@@ -2,6 +2,7 @@ import { getBearerToken, getSupabaseConfiguration } from "./_manager-auth.js";
 import { databaseHeaders } from "./_employee-management.js";
 import { normalizePaySchedule, normalizePayTimeline, payTimelineSummary, scheduleChangeProblem } from "../pay-periods.js";
 import { todayKey } from "./_pay-schedule.js";
+import { billingSummary, priceCents } from "./_billing.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SCHEDULE_FIELDS = "pay_frequency,pay_period_anchor,pay_schedule_changes(id,pay_frequency,pay_period_anchor,effective_from)";
@@ -38,8 +39,9 @@ export default async function handler(req, res) {
   if (!activeMembership.ok) return res.status(502).json({ error: "Administrator membership verification unavailable" });
   if (!(await activeMembership.json()).length) return res.status(403).json({ error: "Active administrator membership required" });
 
+  if (req.method === "GET" && req.query?.view === "billing") return subscriptionsOverview(res, { supabaseUrl, headers });
   if (req.method === "GET") {
-    const response = await fetch(`${supabaseUrl}/rest/v1/organizations?select=id,name,company_code,is_active,created_at,${SCHEDULE_FIELDS}&order=name.asc`, { headers });
+    const response = await fetch(`${supabaseUrl}/rest/v1/organizations?select=id,name,company_code,is_active,created_at,require_workplace_location,${SCHEDULE_FIELDS}&order=name.asc`, { headers });
     if (!response.ok) return res.status(502).json({ error: "Unable to list companies" });
     const today = todayKey();
     const companies = (await response.json()).map(company => {
@@ -49,6 +51,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ today, companies });
   }
 
+  if (req.method === "PATCH" && typeof req.body?.requireWorkplaceLocation === "boolean") return changeLocationRule(req, res, { supabaseUrl, headers });
   if (req.method === "PATCH") return changeSchedule(req, res, { supabaseUrl, headers, user });
   if (req.method === "DELETE") return cancelScheduleChange(req, res, { supabaseUrl, headers });
 
@@ -142,4 +145,63 @@ async function cancelScheduleChange(req, res, { supabaseUrl, headers }) {
     return res.status(409).json({ error: "That change has already started or no longer exists. Refresh the page." });
   }
   return res.status(200).json({ cancelled: true });
+}
+
+// Turns "Require workplace location to clock in" on or off for one company.
+async function changeLocationRule(req, res, { supabaseUrl, headers }) {
+  const companyId = req.body.companyId, required = req.body.requireWorkplaceLocation;
+  if (!UUID.test(companyId || "")) return res.status(400).json({ error: "Choose a company" });
+  const saved = await fetch(`${supabaseUrl}/rest/v1/organizations?id=eq.${encodeURIComponent(companyId)}&select=id,name,require_workplace_location`, {
+    method: "PATCH", headers: { ...headers, "Content-Type": "application/json", Prefer: "return=representation" },
+    body: JSON.stringify({ require_workplace_location: required })
+  });
+  if (!saved.ok) { console.error("Location rule change failed", { companyId, status: saved.status }); return res.status(502).json({ error: "Unable to change the location setting. Nothing was changed." }); }
+  const [company] = await saved.json();
+  if (!company) return res.status(404).json({ error: "Company not found" });
+  return res.status(200).json({ companyId: company.id, requireWorkplaceLocation: company.require_workplace_location });
+}
+
+// Every company's subscription, for the Main Administrator's Subscriptions page. Read only.
+export function subscriptionRow(company, row, employees, now = new Date()) {
+  const summary = billingSummary(row, company, employees, now);
+  const billed = summary.subscribed ? Math.max(1, row?.billed_employees ?? employees) : Math.max(1, employees);
+  const interval = summary.interval || "month";
+  const cents = summary.complimentary ? 0 : priceCents(billed, interval);
+  const paying = summary.subscribed && ["active", "past_due"].includes(summary.status) && !summary.complimentary;
+  const state = summary.complimentary ? "complimentary"
+    : summary.subscribed ? (summary.cancelAtPeriodEnd ? "cancelling" : summary.status === "trialing" ? "subscribed_trial" : summary.status)
+    : summary.status === "canceled" ? "canceled" : summary.trialOver ? "trial_over" : "trial";
+  const nextDate = summary.subscribed ? (summary.status === "trialing" && !summary.cancelAtPeriodEnd ? summary.trialEndsAt : summary.currentPeriodEnd)
+    : state === "trial" || state === "trial_over" ? summary.trialEndsAt : null;
+  return {
+    id: company.id, name: company.name, isActive: company.is_active !== false, createdAt: company.created_at || null,
+    state, needsAction: summary.needsAction || state === "trial_over", interval: summary.interval, employees, billedEmployees: summary.subscribed ? billed : null,
+    priceCents: cents, monthlyRevenueCents: paying && !summary.cancelAtPeriodEnd ? Math.round(cents / (interval === "year" ? 12 : 1)) : 0,
+    nextDate, trialDaysLeft: summary.trialDaysLeft, setupStatus: summary.setupStatus,
+    stripeCustomerId: row?.stripe_customer_id || null
+  };
+}
+
+async function subscriptionsOverview(res, { supabaseUrl, headers }) {
+  const [companies, billing, employees] = await Promise.all([
+    fetch(`${supabaseUrl}/rest/v1/organizations?select=id,name,is_active,created_at&order=name.asc`, { headers }),
+    fetch(`${supabaseUrl}/rest/v1/company_billing?select=organization_id,status,stripe_customer_id,stripe_subscription_id,billing_interval,billed_employees,trial_ends_at,current_period_end,cancel_at_period_end,setup_status`, { headers }),
+    fetch(`${supabaseUrl}/rest/v1/employees?is_active=eq.true&select=organization_id`, { headers })
+  ]);
+  if (!companies.ok || !billing.ok || !employees.ok) return res.status(502).json({ error: "Unable to load subscriptions" });
+  const rows = new Map((await billing.json()).map(row => [row.organization_id, row]));
+  const counts = new Map();
+  for (const { organization_id: org } of await employees.json()) counts.set(org, (counts.get(org) || 0) + 1);
+  const now = new Date();
+  const list = (await companies.json()).map(company => subscriptionRow(company, rows.get(company.id), counts.get(company.id) || 0, now));
+  const key = process.env.STRIPE_SECRET_KEY || "";
+  const totals = {
+    companies: list.length,
+    paying: list.filter(c => c.state === "active" || c.state === "past_due").length,
+    subscribedTrial: list.filter(c => c.state === "subscribed_trial").length,
+    trial: list.filter(c => c.state === "trial").length,
+    needsAction: list.filter(c => c.needsAction).length,
+    monthlyRevenueCents: list.reduce((sum, c) => sum + c.monthlyRevenueCents, 0)
+  };
+  return res.status(200).json({ testMode: !/^(sk|rk)_live_/.test(key), companies: list, totals });
 }

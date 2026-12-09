@@ -181,6 +181,141 @@ tbody tr:last-child td {
     border-radius: 8px;
 }
 
+/* Phone view: a totals strip and one card per day instead of the wide table.
+   Shown in the phone app and on narrow screens; computers keep the table. */
+.phone-timecard {
+    display: none;
+}
+
+.phone-totals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 4px 0 16px;
+}
+
+.phone-total {
+    background: #fff8ec;
+    border: 1px solid #f0dfc0;
+    border-radius: 12px;
+    padding: 10px 8px;
+    text-align: center;
+}
+
+.phone-total span {
+    display: block;
+    font-size: 12px;
+    color: #7a6a5b;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+}
+
+.phone-total strong {
+    display: block;
+    margin-top: 4px;
+    font-size: 18px;
+    color: #2b1d14;
+}
+
+.day-card {
+    border: 1px solid #eadfd2;
+    border-radius: 12px;
+    background: #fff;
+    margin-bottom: 10px;
+    overflow: hidden;
+}
+
+.day-card summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 13px 14px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 3px 12px;
+    align-items: center;
+}
+
+.day-card summary::-webkit-details-marker {
+    display: none;
+}
+
+.day-date {
+    font-weight: 700;
+    color: #2b1d14;
+}
+
+.day-hours {
+    font-weight: 800;
+    font-size: 17px;
+    color: #2b1d14;
+    text-align: right;
+}
+
+.day-times {
+    font-size: 14px;
+    color: #6b5a4b;
+}
+
+.day-extra {
+    font-size: 13px;
+    text-align: right;
+    color: #9a6700;
+    font-weight: 700;
+}
+
+.day-flag {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    font-weight: 700;
+    color: #a12a1c;
+}
+
+.day-flag.working {
+    color: #1d6b3a;
+}
+
+.day-card summary::after {
+    content: "Show punches";
+    grid-column: 1 / -1;
+    font-size: 12px;
+    color: #8d5316;
+    font-weight: 700;
+}
+
+.day-card[open] summary::after {
+    content: "Hide punches";
+}
+
+.day-punches {
+    border-top: 1px solid #f0e8de;
+    padding: 6px 14px 10px;
+    background: #fdfaf6;
+}
+
+.phone-empty {
+    text-align: center;
+    color: #7a6a5b;
+    padding: 24px 8px;
+}
+
+html.in-app .phone-timecard {
+    display: block;
+}
+
+html.in-app .table-wrapper {
+    display: none;
+}
+
+@media (max-width: 700px) {
+    .phone-timecard {
+        display: block;
+    }
+
+    .table-wrapper {
+        display: none;
+    }
+}
+
 @media (max-width: 700px) {
 
     .header {
@@ -387,6 +522,10 @@ tbody tr:last-child td {
     </div>
 
 
+    <div id="phoneTimecard" class="phone-timecard">
+        <div class="phone-empty">Loading timecard...</div>
+    </div>
+
     <div class="table-wrapper">
 
         <table>
@@ -434,6 +573,7 @@ tbody tr:last-child td {
 <script type="module">
 import { loadSupabaseConfiguration } from "./supabase-config.js";
 import { mountAccountDeletion } from "./account-deletion-ui.js";
+import { clearReminders } from "./native-reminders.js";
 import { businessSwitcher, chosenBusiness, loadMyBusinesses, showBusinessPicker } from "./employee-business.js";
 import {
     applyOvertime,
@@ -788,6 +928,64 @@ function renderCorrections(corrections) {
     box.hidden = corrections.length === 0;
 }
 
+const PHONE_PUNCH_LABELS = {
+    clock_in: "Clock in",
+    clock_out: "Clock out",
+    break_start: "Break start",
+    break_end: "Break end"
+};
+
+// Hours for the phone view, written out so they can't be mistaken for a time: "8h 05m".
+function phoneHours(milliseconds) {
+    const minutes = Math.floor(Math.max(0, milliseconds || 0) / 60000);
+    return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+// The phone view of the timecard: period totals, then one tappable card per day.
+function renderPhoneTimecard(periodDays, correctedPunches) {
+    const box = document.getElementById("phoneTimecard");
+    if (!box) return;
+    if (!periodDays.length) {
+        box.innerHTML = `<div class="phone-empty">No time recorded for this pay period.</div>`;
+        return;
+    }
+    const sum = field => periodDays.reduce((total, day) => total + (day[field] || 0), 0);
+    const extra = sum("overtimeMilliseconds") + sum("doubleTimeMilliseconds");
+    const totals = `
+        <div class="phone-totals" aria-label="Pay period totals">
+            <div class="phone-total"><span>Total</span><strong>${escapeHTML(phoneHours(sum("workedMilliseconds")))}</strong></div>
+            <div class="phone-total"><span>Regular</span><strong>${escapeHTML(phoneHours(sum("regularMilliseconds")))}</strong></div>
+            <div class="phone-total"><span>Overtime</span><strong>${escapeHTML(phoneHours(extra))}</strong></div>
+        </div>`;
+    const cards = [...periodDays].reverse().map(day => {
+        const date = new Date(day.date + "T12:00:00").toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" });
+        const times = `${formatTime(day.clockIn)} – ${day.clockOut ? formatTime(day.clockOut) : day.inProgress ? "now" : "—"}`;
+        const overtime = (day.overtimeMilliseconds || 0) + (day.doubleTimeMilliseconds || 0);
+        const flag = day.missingPunch
+            ? `<div class="day-flag">Missing punch: check with your manager</div>`
+            : day.inProgress ? `<div class="day-flag working">Working now</div>` : "";
+        const punches = day.punches.map(punch => {
+            const fix = correctedPunches.get(String(punch.id));
+            return `<div class="punch-detail-item"><span class="punch-type">${escapeHTML(PHONE_PUNCH_LABELS[punch.punch_type] || punch.punch_type)}</span>` +
+                `<span>${escapeHTML(formatTime(punch.punched_at))}</span>` +
+                (fix ? `<span class="correction-note">${escapeHTML((fix.action === "added" ? "Added by your manager" : "Corrected by your manager") + ": " + fix.reason)}</span>` : "") +
+                `</div>`;
+        }).join("");
+        return `
+            <details class="day-card" data-date="${escapeHTML(day.date)}">
+                <summary>
+                    <span class="day-date">${escapeHTML(date)}</span>
+                    <span class="day-hours">${escapeHTML(phoneHours(day.workedMilliseconds))}</span>
+                    <span class="day-times">${escapeHTML(times)}</span>
+                    <span class="day-extra">${overtime > 0 ? escapeHTML("Overtime " + phoneHours(overtime)) : ""}</span>
+                    ${flag}
+                </summary>
+                <div class="day-punches">${punches}</div>
+            </details>`;
+    }).join("");
+    box.innerHTML = totals + cards;
+}
+
 function renderTimecard(
     punches,
     period,
@@ -816,6 +1014,7 @@ function renderTimecard(
                 </td>
             </tr>
         `;
+        renderPhoneTimecard([], new Map());
         return;
     }
 
@@ -842,12 +1041,16 @@ function renderTimecard(
     const endKey =
         dateKey(period.end, employeeTimeZone);
 
+    const periodDays =
+        days.filter(day =>
+            day.date >= startKey &&
+            day.date <= endKey
+        );
+
+    renderPhoneTimecard(periodDays, correctedPunches);
+
     const rows =
-        days
-            .filter(day =>
-                day.date >= startKey &&
-                day.date <= endKey
-            )
+        periodDays
             .map(day => {
 
                 const overtime =
@@ -1514,6 +1717,10 @@ clockButton.addEventListener(
 logoutButton.addEventListener(
     "click",
     async () => {
+
+        await clearReminders();
+
+        try { localStorage.removeItem("tymrak-app-mode"); } catch {}
 
         await supabase.auth
             .signOut();

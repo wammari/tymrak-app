@@ -1,7 +1,7 @@
 import "./_test-environment.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import handler from "../api/main-admin-companies.js";
+import handler, { subscriptionRow } from "../api/main-admin-companies.js";
 
 const ADMIN = "0bfba2af-ee44-47e5-ad08-d61a98992f55";
 const OTHER = "11111111-1111-4111-8111-111111111111";
@@ -212,4 +212,56 @@ test("the company list shows each company's current schedule and any waiting cha
  const [company]=response.body.companies;
  assert.equal(company.paySchedule.frequency,"semi_monthly");assert.equal(company.paySchedule.upcomingChange.id,4);
  assert.equal(company.pay_schedule_changes,undefined);assert.equal(response.body.today,todayKey());
+});
+test("the main administrator turns a company's location check off and on",async()=>{
+ configure();const writes=[];global.fetch=async(url,options={})=>{
+ if(String(url).includes("/auth/v1/user"))return json({id:ADMIN});
+ if(String(url).includes("/user_roles?"))return json([{organization_id:OTHER}]);
+ if(String(url).includes("is_active=eq.true&select=id"))return json([{id:OTHER}]);
+ if(String(url).includes("/organizations?id=eq.")&&options.method==="PATCH"){const body=JSON.parse(options.body);writes.push(body);return json([{id:OTHER,name:"QB testing",require_workplace_location:body.require_workplace_location}]);}
+ throw Error("unexpected request "+url);
+ };
+ for(const value of [false,true]){
+  const response=res();await handler({method:"PATCH",headers:{authorization:"Bearer token"},body:{companyId:OTHER,requireWorkplaceLocation:value}},response);
+  assert.equal(response.statusCode,200);assert.equal(response.body.requireWorkplaceLocation,value);
+ }
+ assert.deepEqual(writes,[{require_workplace_location:false},{require_workplace_location:true}],"only the one setting is written");
+ const bad=res();await handler({method:"PATCH",headers:{authorization:"Bearer token"},body:{companyId:"nope",requireWorkplaceLocation:false}},bad);
+ assert.equal(bad.statusCode,400);assert.equal(writes.length,2);
+});
+test("other people cannot change the location check",async()=>{
+ configure();let writes=0;global.fetch=async(url,options={})=>{if(options.method==="PATCH")writes++;return String(url).includes("/auth/v1/user")?json({id:OTHER}):json([])};
+ const response=res();await handler({method:"PATCH",headers:{authorization:"Bearer token"},body:{companyId:OTHER,requireWorkplaceLocation:false}},response);
+ assert.equal(response.statusCode,403);assert.equal(writes,0);
+});
+
+test("subscriptions overview lists every company's billing for the main administrator only, read only",async()=>{
+ configure();process.env.STRIPE_SECRET_KEY="sk_test_x";const A="22222222-2222-4222-8222-222222222222",B="33333333-3333-4333-8333-333333333333",C="44444444-4444-4444-8444-444444444444";
+ const calls=[];global.fetch=async(url,options={})=>{url=String(url);calls.push(options.method||"GET");
+  if(url.includes("/auth/v1/user"))return json({id:ADMIN});
+  if(url.includes("/user_roles?"))return json([{organization_id:OTHER}]);
+  if(url.includes("/organizations?id=eq."))return json([{id:OTHER}]);
+  if(url.includes("/organizations?"))return json([{id:A,name:"Alpha",created_at:"2026-12-01T00:00:00Z"},{id:B,name:"Beta",created_at:"2026-01-01T00:00:00Z"},{id:C,name:"Gamma",created_at:"2026-12-01T00:00:00Z"}]);
+  if(url.includes("/company_billing?"))return json([{organization_id:A,status:"active",stripe_subscription_id:"sub_a",stripe_customer_id:"cus_a",billing_interval:"year",billed_employees:12},{organization_id:C,status:"complimentary"}]);
+  if(url.includes("/employees?"))return json([...Array(12)].map(()=>({organization_id:A})).concat([{organization_id:B}]));
+  throw Error("unexpected "+url)};
+ const response=res();await handler({method:"GET",query:{view:"billing"},headers:{authorization:"Bearer token"}},response);
+ assert.equal(response.statusCode,200);assert.ok(calls.every(m=>m==="GET"));assert.equal(response.body.testMode,true);
+ const [alpha,beta,gamma]=response.body.companies;
+ assert.equal(alpha.state,"active");assert.equal(alpha.priceCents,34990);assert.equal(alpha.monthlyRevenueCents,2916);assert.equal(alpha.stripeCustomerId,"cus_a");
+ assert.equal(beta.state,"trial_over");assert.equal(beta.needsAction,true);
+ assert.equal(gamma.state,"complimentary");assert.equal(gamma.priceCents,0);
+ assert.deepEqual(response.body.totals,{companies:3,paying:1,subscribedTrial:0,trial:0,needsAction:1,monthlyRevenueCents:2916});
+ const outsider=res();global.fetch=async()=>json({id:OTHER});await handler({method:"GET",query:{view:"billing"},headers:{authorization:"Bearer token"}},outsider);assert.equal(outsider.statusCode,403);
+ delete process.env.STRIPE_SECRET_KEY;
+});
+test("subscription states: trial, subscribed in trial, cancelling, failed payment",()=>{
+ const now=new Date("2026-12-08T12:00:00Z"),company={id:OTHER,name:"X",created_at:"2026-12-01T00:00:00Z"};
+ assert.equal(subscriptionRow(company,null,3,now).state,"trial");
+ const sub=subscriptionRow(company,{status:"trialing",stripe_subscription_id:"s",billing_interval:"month",billed_employees:3,trial_ends_at:"2027-01-07T00:00:00Z"},3,now);
+ assert.equal(sub.state,"subscribed_trial");assert.equal(sub.nextDate,"2027-01-07T00:00:00.000Z");assert.equal(sub.monthlyRevenueCents,0);
+ const cancelling=subscriptionRow(company,{status:"active",stripe_subscription_id:"s",billing_interval:"month",billed_employees:3,cancel_at_period_end:true,current_period_end:"2027-01-01T00:00:00Z"},3,now);
+ assert.equal(cancelling.state,"cancelling");assert.equal(cancelling.monthlyRevenueCents,0);assert.equal(cancelling.nextDate,"2027-01-01T00:00:00Z");
+ const failed=subscriptionRow(company,{status:"past_due",stripe_subscription_id:"s",billing_interval:"month",billed_employees:0},0,now);
+ assert.equal(failed.state,"past_due");assert.equal(failed.needsAction,true);assert.equal(failed.priceCents,2499,"never billed below one employee");
 });

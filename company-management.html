@@ -3,7 +3,7 @@
 <title>Company Management | TYMRAK</title><link rel="stylesheet" href="/tymrak-theme.css">
 <style>body{font:16px Arial,sans-serif;background:#fbf8f3;color:#35271e;margin:0}header{background:#351b0c;color:white;padding:22px 5%}main{max-width:900px;margin:36px auto;padding:0 20px}.card{background:white;border:1px solid #e4d7c7;border-radius:12px;padding:24px;margin:18px 0}input,select{padding:12px;width:100%;box-sizing:border-box;margin:10px 0;border:1px solid #cbbca9;border-radius:6px;font:inherit;background:white}label{display:block;margin-top:8px;font-weight:bold}.hint{color:#716254;font-size:14px;margin:0 0 12px}.schedule{color:#716254;font-size:14px}button{background:#8d5316;color:white;border:0;padding:12px 20px;border-radius:6px;cursor:pointer}button:disabled{opacity:.5}a{color:#8d5316}li{padding:12px 0;border-bottom:1px solid #eee}#message{min-height:20px}.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.secondary{background:white;color:#8d5316;border:1px solid #8d5316;padding:8px 14px}.pending{margin:8px 0 0;color:#70400e;font-size:14px}.change{margin-top:12px;padding:16px;border:1px solid #e4d7c7;border-radius:8px;background:#fbf8f3}.change[hidden]{display:none}.change .actions{display:flex;gap:10px;flex-wrap:wrap}.error{color:#9b1c1c;font-size:14px;min-height:18px;margin:6px 0 0}</style><script src="/support.js" defer></script></head>
 <body><header><strong>TYMRAK · Main Administrator</strong></header>
-<main><p><a href="/manager.html">← Back to Manager Portal</a></p>
+<main><p><a href="/manager.html">← Back to Manager Portal</a> · <a href="/subscriptions.html">Subscriptions</a></p>
 <h1>Company Management</h1><p>Create and manage independent TYMRAK businesses. Only the designated Main Administrator can access this page.</p>
 <section class="card"><h2>Add a new business</h2><form id="create"><label for="name">Business name</label><input id="name" maxlength="150" minlength="2" required placeholder="Registered business name"><label for="payFrequency">Pay schedule</label><select id="payFrequency" required><option value="" selected disabled>Choose how often this business pays employees</option><option value="weekly">Weekly</option><option value="biweekly">Every two weeks</option><option value="semi_monthly">Twice a month (1st–15th, 16th–end)</option><option value="monthly">Monthly</option></select><div id="anchorField" hidden><label for="payPeriodAnchor">First day of any pay period</label><input id="payPeriodAnchor" type="date"><p class="hint">Pick the start date of one of this business's pay periods, for example the Monday a current period began. Every other period is counted from it.</p></div><p class="hint">You can change a pay schedule later, from a future pay period. Periods that have already started never change.</p><button id="submit" type="submit">Create Company</button></form><p id="message" role="status"></p></section>
 <section class="card"><h2>Businesses</h2><p>Select a business to manage its workplaces and employees in the Manager Portal.</p><ul id="companies"><li>Verifying access…</li></ul></section></main>
@@ -74,6 +74,24 @@ function scheduleChanger(company){
  });
  return form;
 }
+// "Require workplace location to clock in": on by default. Off lets the company's employees
+// clock in from anywhere without sharing their location (remote staff, the review demo).
+function locationSwitch(company){
+ const box=el("input",{type:"checkbox",checked:company.require_workplace_location!==false,disabled:!company.is_active});
+ box.style.cssText="width:auto;margin:0";
+ const note=el("span",{className:"schedule"});
+ const show=()=>{note.textContent=box.checked?"Employees must be inside an assigned workplace to clock in.":"Employees can clock in from anywhere; the app doesn't ask for their location."};
+ show();
+ box.addEventListener("change",async()=>{
+  const want=box.checked;
+  if(!want&&!confirm(`Turn off the location check for ${company.name}? Its employees will be able to clock in from anywhere, and TYMRAK won't check or record where they are.`)){box.checked=true;return}
+  box.disabled=true;
+  try{await request("PATCH",{companyId:company.id,requireWorkplaceLocation:want});company.require_workplace_location=want;message.textContent=`${company.name}: location check turned ${want?"on":"off"}.`}
+  catch(problem){box.checked=!want;message.textContent=problem.message}
+  finally{box.disabled=!company.is_active;show()}
+ });
+ return el("label",{className:"row",style:"margin-top:10px;font-weight:normal"},box,el("strong",{textContent:"Require workplace location to clock in"}),note);
+}
 function companyRow(company){
  const manage=el("button",{type:"button",textContent:"Manage "+company.name,disabled:!company.is_active});
  manage.addEventListener("click",()=>{const url=new URL("/manager.html",location.origin);url.searchParams.set("organization_id",company.id);location.assign(url.toString())});
@@ -82,7 +100,7 @@ function companyRow(company){
  teamButton.addEventListener("click",()=>{try{sessionStorage.setItem("tymrak-company-id",company.id)}catch{}location.assign("/team.html")});
  const row=el("div",{className:"row"},manage,teamButton,...(company.company_code?[el("span",{className:"schedule",textContent:`Code ${company.company_code}`,title:"New employees get usernames like "+company.company_code+"-1001"})]:[]),el("span",{className:"schedule",textContent:company.paySchedule.description}));
  if(!company.is_active)row.append(" (Inactive)");
- const li=el("li",{},row);
+ const li=el("li",{},row,locationSwitch(company));
  const waiting=company.paySchedule.upcomingChange;
  if(waiting){
   const cancel=el("button",{type:"button",className:"secondary",textContent:"Cancel change"});

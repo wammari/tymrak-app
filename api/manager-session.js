@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const authorization = await requireManager(req, { allowUnselected: true });
+    const authorization = await requireManager(req, { allowUnselected: true, includeAccess: true });
 
     if (!authorization.ok) {
       return res
@@ -21,7 +21,8 @@ export default async function handler(req, res) {
       user: authorization.user,
       role: authorization.role,
       organizationId: authorization.organizationId,
-      availableOrganizations: authorization.availableOrganizations
+      availableOrganizations: authorization.availableOrganizations,
+      access: authorization.access || null
     });
   } catch (error) {
     console.error("Manager session verification failed", {
