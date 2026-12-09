@@ -52,8 +52,13 @@ For questions about how TYMRAK handles information, contact us using the details
 </tr>
 <tr>
 <td>Location at clock time</td>
-<td>Your device&#39;s latitude, longitude and accuracy at the moment you tap a clock button, and the name of the workplace it matched</td>
+<td>Your device&#39;s latitude, longitude and accuracy at the moment you tap a clock or break button, and the name of the workplace it matched</td>
 <td>Your device, with your permission</td>
+</tr>
+<tr>
+<td>Network and device at clock time</td>
+<td>The IP address the punch came from, the approximate location of that network (city and estimated coordinates), whether it was made in the TYMRAK app or a computer browser, the browser or app name, and automatic flags that help your employer review unusual punches</td>
+<td>Automatically, with each punch</td>
 </tr>
 <tr>
 <td>Workplace details</td>
@@ -81,6 +86,16 @@ For questions about how TYMRAK handles information, contact us using the details
 <td>Your employer&#39;s admin and QuickBooks</td>
 </tr>
 <tr>
+<td>Billing (about the business, not its employees)</td>
+<td>The plan, subscription status and dates, the number of employees billed, invoices and the billing contact&#39;s name, email and address. Card details are entered on our payment processor&#39;s pages; we never receive full card numbers</td>
+<td>The business&#39;s administrators and our payment processor</td>
+</tr>
+<tr>
+<td>Website enquiries</td>
+<td>If you use the form on tymrak.com: your name, business, email, phone (optional), company size and message</td>
+<td>You</td>
+</tr>
+<tr>
 <td>Account deletion requests</td>
 <td>That you asked for deletion, when, and when it was processed</td>
 <td>You and your manager</td>
@@ -93,16 +108,22 @@ For questions about how TYMRAK handles information, contact us using the details
 </tbody></table>
 <p>We do not collect your location at any other time, and we do not track you in the background.</p>
 <h2>3. Location</h2>
-<p>When you tap <strong>Clock in</strong> or <strong>Clock out</strong>, TYMRAK asks your device for your precise location once, so your employer can see
-that the entry was made at the workplace. Your device asks for your permission first. If you decline, you cannot clock
-at a workplace that requires a location check. We store the coordinates with that time entry. We do not use location for
+<p>When you tap <strong>Clock in</strong>, <strong>Clock out</strong> or a break button, TYMRAK asks your device for your precise location once, so your
+employer can see that the entry was made at the workplace. Your device asks for your permission first. If you decline, you
+cannot clock at a workplace that requires a location check. We store the coordinates with that time entry.</p>
+<p>With each punch we also record the network it came from (its IP address and the approximate location of that network) and
+whether it came from the TYMRAK app or a computer browser. TYMRAK compares these with the workplace and flags unusual
+punches for your employer to review, for example a punch made from a network far from the workplace. Your employer can also
+require punches to come from the workplace&#39;s own internet connection. We do not use location or network information for
 advertising or for any purpose other than verifying clock entries.</p>
 <h2>4. How we use information</h2>
 <ul>
 <li>To provide the service: sign-in, clocking, timecards, approvals, time off and balances.</li>
 <li>To let employers and managers run payroll preparation, scheduling and time off.</li>
 <li>If your employer&#39;s admins enter hourly rates, to show them an estimate of gross pay for each pay period.</li>
-<li>To send account emails, such as invitations, activation links and password resets.</li>
+<li>To send account emails, such as invitations, activation links and password resets, and service notifications, such as a
+timecard being approved, missed punches (to managers) and billing reminders (to a business&#39;s administrators).</li>
+<li>To bill businesses for their subscription and answer enquiries sent through our website.</li>
 <li>To keep the service secure, prevent misuse and fix problems.</li>
 <li>To meet legal obligations.</li>
 </ul>
@@ -134,11 +155,15 @@ to your employer&#39;s own QuickBooks Online company.</li>
 </tr>
 <tr>
 <td>Vercel</td>
-<td>Hosts and serves the web app.</td>
+<td>Hosts and serves the web app, and estimates the approximate location of the network each punch comes from.</td>
 </tr>
 <tr>
 <td>Resend</td>
-<td>Sends account emails (invitations, activation and password reset).</td>
+<td>Sends account emails (invitations, activation and password reset) and service notifications (for example timecard approvals, missed punches and billing reminders).</td>
+</tr>
+<tr>
+<td>Stripe</td>
+<td>Processes businesses&#39; subscription payments and invoices. Card details are entered directly with Stripe. Stripe receives the business&#39;s billing contact and address, not employees&#39; time records.</td>
 </tr>
 <tr>
 <td>Intuit (QuickBooks Online)</td>
