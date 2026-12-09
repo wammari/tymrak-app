@@ -83,7 +83,9 @@ export async function tymrakPrice(key, interval = "month") {
 // The billing portal TYMRAK opens for admins: card, billing details, invoices, switching
 // between monthly and yearly, and cancelling at the end of the paid period. The quantity
 // isn't editable there: the employee count sets it. Created once (found by its metadata).
-export const PORTAL_TAG = "tymrak_portal_v2";
+// v3: changing plan during the free trial keeps the trial (Stripe's default ends it and
+// charges at once), and yearly -> monthly waits for the end of the paid year.
+export const PORTAL_TAG = "tymrak_portal_v3";
 export async function tymrakPortalConfiguration(key, returnUrl) {
   const found = await stripe("billing_portal/configurations?active=true&limit=100", { key });
   const existing = (found.data || []).find(c => c.metadata?.tymrak === PORTAL_TAG);
@@ -98,7 +100,8 @@ export async function tymrakPortalConfiguration(key, returnUrl) {
       payment_method_update: { enabled: true },
       customer_update: { enabled: true, allowed_updates: ["email", "address", "name"] },
       subscription_cancel: { enabled: true, mode: "at_period_end", cancellation_reason: { enabled: true, options: ["too_expensive", "missing_features", "switched_service", "unused", "other"] } },
-      subscription_update: { enabled: true, default_allowed_updates: ["price"], proration_behavior: "always_invoice", products: [{ product, prices: [monthly, yearly] }] }
+      subscription_update: { enabled: true, default_allowed_updates: ["price"], proration_behavior: "always_invoice", trial_update_behavior: "continue_trial",
+        schedule_at_period_end: { conditions: [{ type: "shortening_interval" }] }, products: [{ product, prices: [monthly, yearly] }] }
     },
     metadata: { tymrak: PORTAL_TAG }
   } });

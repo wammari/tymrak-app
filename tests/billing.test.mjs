@@ -132,7 +132,9 @@ test("subscribed admins open the Stripe billing portal", async () => {
   assert.equal(config["features[subscription_update][enabled]"], "true", "admins can switch between monthly and yearly");
   assert.equal(config["features[subscription_update][default_allowed_updates][0]"], "price"); assert.equal(config["features[subscription_update][default_allowed_updates][1]"], undefined, "not the quantity: the employee count sets it");
   assert.deepEqual([config["features[subscription_update][products][0][prices][0]"], config["features[subscription_update][products][0][prices][1]"]], ["price_new", "price_year"]);
-  assert.equal(config["metadata[tymrak]"], "tymrak_portal_v2");
+  assert.equal(config["metadata[tymrak]"], "tymrak_portal_v3");
+  assert.equal(config["features[subscription_update][trial_update_behavior]"], "continue_trial", "switching plan during the free trial keeps the trial");
+  assert.equal(config["features[subscription_update][schedule_at_period_end][conditions][0][type]"], "shortening_interval", "yearly to monthly waits for the end of the year");
   assert.equal(config["features[payment_method_update][enabled]"], "true"); assert.equal(config["features[invoice_history][enabled]"], "true");
 
 });
