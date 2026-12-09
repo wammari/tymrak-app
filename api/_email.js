@@ -148,3 +148,19 @@ export function assistedSetupEmail({ companyName, adminEmail, included, invoiceU
 <p style="color:#716254;font-size:13px">Reply to this email to contact the admin and schedule it.</p>`);
   return { subject, html, text };
 }
+
+// To a company's admins: the free trial ends soon, or has ended (with the grace period).
+export function trialReminderEmail({ companyName, kind, endsAt, lockAt, siteUrl }) {
+  const day = iso => new Date(iso).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Toronto" });
+  const billing = `${siteUrl}/billing.html`;
+  const subject = (kind === "ended" ? `Your TYMRAK free trial has ended: subscribe by ${day(lockAt)}`
+    : kind === "1d" ? `Your TYMRAK free trial ends tomorrow` : `Your TYMRAK free trial ends in 7 days`).slice(0, 160);
+  const lead = kind === "ended"
+    ? `The free trial for ${companyName} ended on ${day(endsAt)}. Everything keeps working until ${day(lockAt)}. After that, TYMRAK becomes read only: you can still view and export your records, but employees can't clock in until you subscribe.`
+    : `The free trial for ${companyName} ends on ${day(endsAt)}. Subscribe before then to keep your team clocking in without interruption. If you subscribe now, your first payment is still on the day the trial ends.`;
+  const text = `Hello,\n\n${lead}\n\nSubscribe on your Billing page: ${billing}\n\nQuestions? Reply to this email.\n`;
+  const html = frame(`<p style="margin-top:0">Hello,</p><p>${escape(lead)}</p>
+<p><a href="${escape(billing)}" style="display:inline-block;background:#8d5316;color:#fff;text-decoration:none;padding:11px 20px;border-radius:7px;font-weight:bold">Subscribe to TYMRAK</a></p>
+<p style="color:#716254;font-size:13px">Monthly from $24.99, or yearly with 2 months free. Questions? Reply to this email.</p>`);
+  return { subject, html, text };
+}

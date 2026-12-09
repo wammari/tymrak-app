@@ -172,7 +172,7 @@ for (const operation of ["approval_lookup", "reopen_update"]) {
       const result = await reopen({ employeeId: "employee-1", period: "2026-09-2" });
       assert.equal(result.statusCode, 500);
       assert.deepEqual(result.payload, { error: "Unable to reopen timecard" });
-      assert.deepEqual(logs, [["Manager timecard database request failed", {
+      assert.deepEqual(logs.filter(entry => entry[0] !== "Company access lookup failed"), [["Manager timecard database request failed", {
         operation, status: 400, code: "23514",
         message: 'violates check constraint "timecard_approvals_status" [REDACTED] [REDACTED]'
       }]]);
@@ -192,7 +192,7 @@ test("non-JSON database errors retain operation and HTTP status", async () => {
     ? new Response("private upstream error", { status: 503 }) : underlyingFetch(url, options);
   try {
     assert.equal((await reopen({ employeeId: "employee-1", period: "2026-09-2" })).statusCode, 500);
-    assert.deepEqual(logs[0][1], { operation: "reopen_update", status: 503, code: null, message: null });
+    assert.deepEqual(logs.filter(entry => entry[0] !== "Company access lookup failed")[0][1], { operation: "reopen_update", status: 503, code: null, message: null });
   } finally { console.error = originalError; env.restore(); }
 });
 

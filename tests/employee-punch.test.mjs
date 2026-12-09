@@ -95,7 +95,7 @@ test('geofence failures are reported safely without claiming a completed punch',
   global.fetch=async()=>calls++===0?Response.json({id:user}):Response.json({error:code});
   const response=res();
   await handler(req(body()),response);
-  assert.equal(calls,2);
+  assert.equal(calls,3,'sign-in, company access, punch');
   assert.equal(response.code,409);
   assert.equal(response.body.code,code);
   assert.match(response.body.error,message);

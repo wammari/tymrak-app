@@ -1,6 +1,7 @@
 import { getBearerToken, getSupabaseConfiguration } from './_manager-auth.js';
 import { activationServerHeaders } from './complete-activation.js';
 import { CHOOSE_BUSINESS_MESSAGE, chosenEmployeeId } from './_chosen-employee.js';
+import { LOCKED_EMPLOYEE_MESSAGE, employeeCompanyAccess } from './_billing.js';
 
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const dateKey = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
@@ -65,6 +66,11 @@ export default async function handler(req, res) {
     if (!userResponse.ok) { if (userResponse.status >= 500) throw new Error('Auth unavailable'); return res.status(401).json({ error: 'Session expired. Please sign in again.' }); }
     const user = await userResponse.json();
     if (!uuid(user?.id)) return res.status(401).json({ error: 'Invalid session' });
+    if (req.method === 'POST') {
+      let access = null;
+      try { access = await employeeCompanyAccess(config, user.id, employeeId); } catch { access = null; }
+      if (access?.state === 'locked') return res.status(402).json({ error: LOCKED_EMPLOYEE_MESSAGE, code: 'subscription_required' });
+    }
 
     let result;
     if (req.method === 'GET') result = await rpc(config, 'employee_time_off', { p_auth_user_id: user.id, ...chosen });
