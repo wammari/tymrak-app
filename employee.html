@@ -381,6 +381,7 @@ h2 {
 .timeoff-submit{padding:12px 20px;border:0;border-radius:9px;background:#8d5316;color:#fff;font-weight:700;cursor:pointer}.timeoff-submit:disabled{opacity:.6;cursor:not-allowed}
 .timeoff-note{margin:12px 0 0;padding:11px;border-radius:8px;display:none}.timeoff-note.ok{display:block;background:#eaf6ec;color:#1d5c2e}.timeoff-note.bad{display:block;background:#fdecea;color:#b42318}
 .timeoff-list{list-style:none;margin:20px 0 0;padding:0}.timeoff-list li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #e4d7c7}.timeoff-list .when{font-weight:600}.timeoff-list .meta{font-size:13px;color:#716254}.timeoff-cancel{border:0;background:none;color:#b42318;font-weight:600;cursor:pointer;text-decoration:underline}
+.paused-note{margin:0;padding:14px 16px;border-radius:10px;background:#fbe3e1;color:#8f1f17;font-weight:600;line-height:1.45;text-align:center}
 </style>
 
 <meta name="theme-color" content="#351b0c"><link rel="stylesheet" href="/tymrak-theme.css">
@@ -578,6 +579,7 @@ let lastPunchId = null;
 let workTimeZone = "America/Toronto";
 let punchClient = null;
 let punchBusy = false;
+let accountPaused = false;
 async function punchRequest(method, body) {
     const {data,error} = await supabase.auth.getSession();
     if(error || !data.session) throw new Error("Session expired. Please sign in again.");
@@ -747,6 +749,14 @@ function updateStatusDisplay() {
     workStatus.className =
         "status status-off";
 
+
+    if (accountPaused) {
+        const paused = document.createElement("p");
+        paused.className = "paused-note";
+        paused.textContent = "Your employer's TYMRAK account is paused, so you can't clock in right now. Please contact your manager.";
+        buttonArea.appendChild(paused);
+        return;
+    }
 
     buttonArea.appendChild(
         createButton(
@@ -963,6 +973,7 @@ async function loadTodaysPunches() {
     const data = response.body.punches;
     workTimeZone = response.body.timeZone;
     lastPunchId = response.body.lastPunch?.id || null;
+    accountPaused = response.body.accountPaused === true;
     // Some companies don't require a workplace location to clock in: then don't ask for it.
     locationRequired = response.body.locationRequired !== false;
     document.getElementById("locationNote").textContent = locationRequired

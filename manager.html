@@ -11,7 +11,7 @@
 .table-wrap th:last-child,.table-wrap td.row-actions{position:sticky;right:0;z-index:1;box-shadow:-10px 0 10px -10px #3a1c0b33}.table-wrap td.row-actions{background:#fff;display:table-cell;white-space:nowrap}.table-wrap td.row-actions>*+*{margin-left:12px}#employeeTable{min-width:0}#employeeTable th,#employeeTable td{padding-left:10px;padding-right:10px}#employeeTable th:last-child,#employeeTable td.row-actions{position:static;box-shadow:none}#timecardDetail .table-wrap th:last-child{position:static;box-shadow:none}#timeOffRequestTable,#timeOffBalanceTable{min-width:0}#timeOffBalanceRows input{padding:8px;border:1px solid #cbd3df;border-radius:8px}
 .phone-view-link{display:none}@media(max-width:760px){.phone-view-link{display:block;padding:11px 16px;background:#fff4df;color:#70400e;font-weight:700;text-align:center;text-decoration:none}}
 .punch-flag{color:#8a4b00;font-weight:700;font-size:13px;margin-top:2px}
-.billing-banner{background:#fff4df;border:1px solid #f0d49a;color:#5a3a00;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-weight:600}.billing-banner a{color:#8d5316;margin-left:6px}
+.billing-banner{background:#fff4df;border:1px solid #f0d49a;color:#5a3a00;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-weight:600}.billing-banner a{color:#8d5316;margin-left:6px}.billing-banner.bad{background:#fbe3e1;border-color:#efb7b1;color:#8f1f17}
 </style>
 <meta name="theme-color" content="#351b0c"><link rel="stylesheet" href="/tymrak-theme.css">
 <script src="/support.js" defer></script></head>
@@ -97,9 +97,14 @@ let currentSession=null;let selectedCompanyId=null;let employees=[];let editingI
 const $=id=>document.getElementById(id);
 
 // Trial ending, trial over or a failed payment: a short note with a link to Billing (admins only).
-async function showBillingBanner(){try{const response=await managerRequest("/api/billing");if(!response.ok)return;const b=await response.json();if(!b.needsAction&&!b.trialOver)return;
- const text=b.subscribed?"Your last TYMRAK payment didn't go through.":b.trialOver?"Your free trial has ended.":`Your free trial ends in ${b.trialDaysLeft} day${b.trialDaysLeft===1?"":"s"}.`;
- const banner=$("billingBanner");const link=document.createElement("a");link.href="/billing.html";link.textContent=b.subscribed?"Update your card":"Subscribe";banner.replaceChildren(text+" ",link);banner.hidden=false}catch{}}
+function accessBannerText(access,role){if(!access||!access.endsAt)return null;const now=Date.now(),ends=Date.parse(access.endsAt),lock=Date.parse(access.lockAt);const day=d=>new Date(d).toLocaleDateString(undefined,{month:"long",day:"numeric"});const what=access.reason==="cancelled"?"Your TYMRAK subscription":"Your free trial";const ask=role==="admin"?"":" Ask a company admin to subscribe.";
+ if(access.state==="locked")return{tone:"bad",text:`${what} ended on ${day(ends)}, so TYMRAK is read only: you can view and export your records, and employees can't clock in.${ask}`};
+ if(access.state==="grace")return{tone:"bad",text:`${what} ended on ${day(ends)}. Subscribe by ${day(lock)} to keep using TYMRAK.${ask}`};
+ const left=Math.ceil((ends-now)/86400000);if(access.reason==="trial"&&left<=7)return{tone:"warn",text:`Your free trial ends in ${left} day${left===1?"":"s"}.${ask}`};return null}
+async function showBillingBanner(access,role){try{let info=accessBannerText(access,role);
+ if(!info&&role==="admin"){const response=await managerRequest("/api/billing");if(response.ok){const b=await response.json();if(b.subscribed&&b.needsAction)info={tone:"bad",text:"Your last TYMRAK payment didn't go through."}}}
+ if(!info)return;const banner=$("billingBanner");banner.classList.toggle("bad",info.tone==="bad");banner.replaceChildren(info.text);
+ if(role==="admin"){const link=document.createElement("a");link.href="/billing.html";link.textContent=info.text.startsWith("Your last")?"Update your card":"Subscribe";banner.append(" ",link)}banner.hidden=false}catch{}}
 async function managerRequest(path,options={}){const{data:{session}}=await supabase.auth.getSession();if(!session)throw new Error("Your session has expired. Please sign in again.");currentSession=session;return fetch(path,{...options,headers:{...(options.headers||{}),Authorization:`Bearer ${session.access_token}`,...(selectedCompanyId?{"x-tymrak-organization-id":selectedCompanyId}:{})}})}
 async function readResponse(response){const data=await response.json().catch(()=>({}));if(response.status===401||response.status===403){await supabase.auth.signOut();window.location.replace("/manager-login.html");throw new Error("Manager access required")}if(!response.ok)throw new Error(data.error||"Unable to complete request");return data}
 function showNotice(element,message,type){element.textContent=message;element.className=`notice ${type}`}
@@ -258,7 +263,7 @@ async function initialize(){try{
   if(!data.authorized||data.organizationId!==selectedCompanyId)throw new Error("Company access not authorized");
   const mainAdminCheck=await managerRequest("/api/main-admin-companies").catch(()=>null);
   $("mainAdminCompaniesLink").hidden=!mainAdminCheck?.ok;$("mainAdminSubscriptionsLink").hidden=!mainAdminCheck?.ok;
-  $("managerEmail").textContent=data.user.email;$("managerRole").textContent=data.role;$("addEmployee").hidden=data.role!=="admin";$("teamLink").hidden=data.role!=="admin";$("billingLink").hidden=data.role!=="admin";if(data.role==="admin")showBillingBanner();$("payrollLink").hidden=data.role!=="admin";$("hoursLink").hidden=data.role!=="admin";$("quickbooksLink").hidden=data.role!=="admin";$("loading").style.display="none";$("app").style.display="grid"
+  $("managerEmail").textContent=data.user.email;$("managerRole").textContent=data.role;$("addEmployee").hidden=data.role!=="admin";$("teamLink").hidden=data.role!=="admin";$("billingLink").hidden=data.role!=="admin";showBillingBanner(data.access,data.role);$("payrollLink").hidden=data.role!=="admin";$("hoursLink").hidden=data.role!=="admin";$("quickbooksLink").hidden=data.role!=="admin";$("loading").style.display="none";$("app").style.display="grid"
 }catch(_){$("loading").textContent="Unable to verify company access. Please sign in again."}}
 $("signOut").addEventListener("click",async()=>{await supabase.auth.signOut();window.location.replace("/manager-login.html")});supabase.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT"&&currentSession)window.location.replace("/manager-login.html")});initialize();
 </script>

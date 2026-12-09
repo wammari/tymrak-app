@@ -12,7 +12,7 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (!["GET", "POST"].includes(req.method)) { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }
   try {
-    const auth = await requireManager(req);
+    const auth = await requireManager(req, { allowWhenLocked: true });
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
     if (auth.role !== "admin") return res.status(403).json({ error: "Only a company admin can manage billing." });
     const configuration = auth.configuration, org = auth.organizationId;

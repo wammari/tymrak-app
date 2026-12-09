@@ -57,12 +57,13 @@ details.more summary{cursor:pointer;color:var(--accent-dark);font-weight:700;mar
 .field small{display:block;color:var(--muted);font-size:12px;margin-top:4px}.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sheet .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sheet .acts button{margin:0}
 .loading{text-align:center;color:var(--muted);padding:60px 20px}
+.access-banner{margin:12px 16px 0;padding:12px 14px;border-radius:10px;font-weight:600;line-height:1.4;background:#fff4df;border:1px solid #f0d49a;color:#5a3a00}.access-banner.bad{background:#fbe3e1;border-color:#efb7b1;color:#8f1f17}.access-banner a{color:#8d5316;margin-left:4px}
 </style>
 <script src="/support.js" defer></script></head>
 <body>
 <div id="loading" class="loading">Loading…</div>
 <div id="app" hidden>
-<header class="bar"><img src="/tymrak-logo.png" alt="TYMRAK" width="526" height="396"><div class="who"><div class="company" id="companyName"></div><select id="companySelect" aria-label="Company" hidden></select><div class="role" id="roleText"></div></div><button class="ghost" id="signOut" type="button">Sign out</button></header>
+<header class="bar"><img src="/tymrak-logo.png" alt="TYMRAK" width="526" height="396"><div class="who"><div class="company" id="companyName"></div><select id="companySelect" aria-label="Company" hidden></select><div class="role" id="roleText"></div></div><button class="ghost" id="signOut" type="button">Sign out</button></header><p id="accessBanner" class="access-banner" role="status" hidden></p>
 <nav class="tabs" aria-label="Manager sections"><button type="button" data-tab="timecards" class="active">Timecards</button><button type="button" data-tab="timeoff">Time off<span class="count" id="pendingCount" hidden></span></button></nav>
 <main>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -115,6 +116,11 @@ details.more summary{cursor:pointer;color:var(--accent-dark);font-weight:700;mar
 </div>
 
 <script type="module">
+function accessBannerText(access,role){if(!access||!access.endsAt)return null;const now=Date.now(),ends=Date.parse(access.endsAt),lock=Date.parse(access.lockAt);const day=d=>new Date(d).toLocaleDateString(undefined,{month:"long",day:"numeric"});const what=access.reason==="cancelled"?"Your TYMRAK subscription":"Your free trial";const ask=role==="admin"?"":" Ask a company admin to subscribe.";
+ if(access.state==="locked")return{tone:"bad",text:`${what} ended on ${day(ends)}, so TYMRAK is read only: you can view and export your records, and employees can't clock in.${ask}`};
+ if(access.state==="grace")return{tone:"bad",text:`${what} ended on ${day(ends)}. Subscribe by ${day(lock)} to keep using TYMRAK.${ask}`};
+ const left=Math.ceil((ends-now)/86400000);if(access.reason==="trial"&&left<=7)return{tone:"warn",text:`Your free trial ends in ${left} day${left===1?"":"s"}.${ask}`};return null}
+
 import { FLAG_HELP, flagTexts, locationSummary, mapUrl } from "./punch-location.js";
 import { loadSupabaseConfiguration } from "./supabase-config.js";
 import { createClient } from "./supabase-js.bundle.js";
@@ -425,6 +431,8 @@ async function start() {
     $("companyName").textContent = memberships.length > 1 ? "" : (memberships[0].name || "");
     $("companyName").hidden = memberships.length > 1;
     $("roleText").textContent = `${current.role === "admin" ? "Admin" : "Manager"} · ${current.user?.email || ""}`;
+    const notice = accessBannerText(current.access, current.role);
+    if (notice) { const banner = $("accessBanner"); banner.textContent = notice.text; banner.className = "access-banner " + notice.tone; if (current.role === "admin") { const link = document.createElement("a"); link.href = "/billing.html"; link.textContent = "Subscribe"; banner.append(" ", link); } banner.hidden = false; }
     $("loading").hidden = true; $("app").hidden = false;
     await loadTimecards();
     loadTimeOff();

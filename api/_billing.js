@@ -155,6 +155,41 @@ export function billingSummary(row, company, employees, now = new Date()) {
     currentPeriodEnd: row?.current_period_end || null, cancelAtPeriodEnd: Boolean(row?.cancel_at_period_end), needsAction };
 }
 
+// --- Access after the free trial (or a cancelled subscription) ends.
+// "ok": trial running, subscribed (including a payment being retried) or complimentary.
+// "grace": ended less than GRACE_DAYS ago; everything still works, with a warning.
+// "locked": read only for managers and admins (they can still view, export and subscribe);
+//   employees can't clock in or request time off (they can still clock out).
+export const GRACE_DAYS = 3;
+export function companyAccess(row, company, now = new Date()) {
+  let summary;
+  try { summary = billingSummary(row, company, 0, now); } catch { return { state: "ok", endsAt: null, lockAt: null, reason: "unknown" }; }
+  if (summary.complimentary || summary.subscribed) return { state: "ok", endsAt: null, lockAt: null, reason: summary.complimentary ? "complimentary" : "subscribed" };
+  const cancelled = row?.status === "canceled";
+  const endsAt = new Date(cancelled && row?.current_period_end ? row.current_period_end : summary.trialEndsAt);
+  if (Number.isNaN(endsAt.getTime())) return { state: "ok", endsAt: null, lockAt: null, reason: "unknown" };
+  const lockAt = new Date(endsAt.getTime() + GRACE_DAYS * 86400000);
+  const state = now < endsAt ? "ok" : now < lockAt ? "grace" : "locked";
+  return { state, endsAt: endsAt.toISOString(), lockAt: lockAt.toISOString(), reason: cancelled ? "cancelled" : "trial" };
+}
+export async function loadCompanyAccess(configuration, organizationId, now = new Date()) {
+  const [[company], [row]] = await Promise.all([
+    db(configuration, `organizations?id=eq.${organizationId}&select=id,created_at`),
+    db(configuration, `company_billing?organization_id=eq.${organizationId}&select=status,stripe_subscription_id,trial_ends_at,current_period_end`)
+  ]);
+  if (!company) return { state: "ok", endsAt: null, lockAt: null, reason: "unknown" };
+  return companyAccess(row, company, now);
+}
+// The company an employee login belongs to, when there is exactly one (else null: the punch
+// and time-off functions already ask the employee to choose a business).
+export async function employeeCompanyAccess(configuration, authUserId, employeeId = null, now = new Date()) {
+  const rows = await db(configuration, `employees?auth_user_id=eq.${authUserId}&is_active=eq.true${employeeId ? `&id=eq.${employeeId}` : ""}&select=organization_id`);
+  const orgs = [...new Set((rows || []).map(r => r.organization_id))];
+  return orgs.length === 1 ? loadCompanyAccess(configuration, orgs[0], now) : null;
+}
+export const LOCKED_MANAGER_MESSAGE = "Your TYMRAK free trial has ended, so the portal is read only. You can still view and export your records. A company admin can subscribe on the Billing page to unlock everything.";
+export const LOCKED_EMPLOYEE_MESSAGE = "Your employer's TYMRAK account is paused. Please contact your manager.";
+
 // Stripe subscription -> stored fields.
 const STATUS = { trialing: "trialing", active: "active", past_due: "past_due", unpaid: "unpaid", incomplete: "incomplete",
   incomplete_expired: "canceled", canceled: "canceled", paused: "past_due" };

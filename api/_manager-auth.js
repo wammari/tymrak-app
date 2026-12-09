@@ -1,5 +1,6 @@
 import { getPublicConfiguration } from "./_deployment-config.js";
 import { databaseHeaders } from "./_employee-management.js";
+import { LOCKED_MANAGER_MESSAGE, loadCompanyAccess } from "./_billing.js";
 const MANAGER_ROLES = new Set(["manager", "admin"]);
 
 async function getSafeSupabaseError(response) {
@@ -41,7 +42,7 @@ export function getSupabaseConfiguration() {
   } catch { return null; }
 }
 
-export async function requireManager(req, { allowUnselected = false } = {}) {
+export async function requireManager(req, { allowUnselected = false, allowWhenLocked = false, includeAccess = false } = {}) {
   const accessToken = getBearerToken(req);
 
   if (!accessToken) {
@@ -235,8 +236,23 @@ export async function requireManager(req, { allowUnselected = false } = {}) {
       throw new Error('Invalid manager workplace scope');
     employeeIds = scope.employeeIds;
   }
+  // After the free trial (or a cancelled subscription) and its grace period end, the portal is
+  // read only: anything but GET is refused, except billing (so an admin can subscribe). The
+  // Tymrak Main Administrator is never blocked.
+  let access = null;
+  const isMainAdmin = user.id === process.env.TYMRAK_MAIN_ADMIN_AUTH_USER_ID;
+  const writing = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method);
+  if (includeAccess || (writing && !allowWhenLocked && !isMainAdmin)) {
+    // A billing lookup problem never blocks a business: it counts as "ok".
+    try { access = await loadCompanyAccess(configuration, organizationId); }
+    catch (error) { console.error("Company access lookup failed", { message: error?.message }); access = { state: "ok", endsAt: null, lockAt: null, reason: "unknown" }; }
+    if (access.state === "locked" && writing && !allowWhenLocked && !isMainAdmin) {
+      return { ok: false, status: 402, error: LOCKED_MANAGER_MESSAGE, code: "subscription_required" };
+    }
+  }
   return {
     ok: true,
+    access,
     user: {
       id: user.id,
       email: user.email || ""
