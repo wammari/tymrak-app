@@ -3,7 +3,7 @@ import {createAddressSearch} from './workplace-search.js';
 import {loadSupabaseConfiguration} from './supabase-config.js';
 import {loadLeaflet,createWorkplaceMap} from './workplace-map.js';
 import {createClient} from '/supabase-js.bundle.js';
-const $=id=>document.getElementById(id);let client,workplaces=[],employees=[],editing=null,mapPicker=null,yourAddress=null;const selectedCompanyId=sessionStorage.getItem('tymrak-company-id');
+const $=id=>document.getElementById(id);let client,workplaces=[],employees=[],editing=null,mapPicker=null,yourAddress=null;const selectedCompanyId=(sessionStorage.getItem('tymrak-company-id')||localStorage.getItem('tymrak-company-id'));
 function message(text){$('message').textContent=text;}
 async function request(url,method='GET',body){
  const {data:{session}}=await client.auth.getSession();if(!session)throw new Error('Sign in with your manager account first.');

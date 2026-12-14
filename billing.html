@@ -23,7 +23,7 @@ import {loadSupabaseConfiguration} from "./supabase-config.js";
 import {createClient} from "/supabase-js.bundle.js";
 import {needsCompanyChoice,showCompanyPicker} from "./company-picker.js";
 const $=id=>document.getElementById(id);
-const selectedCompanyId=sessionStorage.getItem("tymrak-company-id");
+const selectedCompanyId=(sessionStorage.getItem("tymrak-company-id")||localStorage.getItem("tymrak-company-id"));
 let client;
 const money=cents=>`$${(cents/100).toFixed(2)}`;
 const day=iso=>new Date(iso).toLocaleDateString("en-CA",{month:"long",day:"numeric",year:"numeric"});
