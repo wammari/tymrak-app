@@ -51,7 +51,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,props={},...children)=>{const node=Object.assign(document.createElement(tag),props);node.append(...children);return node};
 const SVG="http://www.w3.org/2000/svg";
 const svg=(tag,attrs={})=>{const node=document.createElementNS(SVG,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);return node};
-const selectedCompanyId=sessionStorage.getItem("tymrak-company-id");
+const selectedCompanyId=(sessionStorage.getItem("tymrak-company-id")||localStorage.getItem("tymrak-company-id"));
 let client,report=null,companyName="";
 function notice(type,text){const n=$("notice");n.className="notice "+type;n.textContent=text}
 async function authHeaders(){const {data:{session}}=await client.auth.getSession();if(!session)throw new Error("Sign in to the Manager Portal first.");return {Authorization:`Bearer ${session.access_token}`,...(selectedCompanyId?{"x-tymrak-organization-id":selectedCompanyId}:{})}}

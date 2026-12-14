@@ -24,7 +24,7 @@ export function showCompanyPicker(session, { adminOnly = true, noticeId = "notic
   select.append(prompt, ...companies.map(company => Object.assign(document.createElement("option"), { value: company.organizationId, textContent: company.name })));
   select.addEventListener("change", () => {
     if (!companies.some(company => company.organizationId === select.value)) return;
-    try { sessionStorage.setItem("tymrak-company-id", select.value); } catch {}
+    try { (localStorage.setItem("tymrak-company-id",select.value),sessionStorage.setItem("tymrak-company-id",select.value)); } catch {}
     location.reload();
   });
   box.append(label, select);

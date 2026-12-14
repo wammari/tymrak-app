@@ -12,6 +12,7 @@
 .phone-view-link{display:none}@media(max-width:760px){.phone-view-link{display:block;padding:11px 16px;background:#fff4df;color:#70400e;font-weight:700;text-align:center;text-decoration:none}}
 .punch-flag{color:#8a4b00;font-weight:700;font-size:13px;margin-top:2px}
 .billing-banner{background:#fff4df;border:1px solid #f0d49a;color:#5a3a00;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-weight:600}.billing-banner a{color:#8d5316;margin-left:6px}.billing-banner.bad{background:#fbe3e1;border-color:#efb7b1;color:#8f1f17}
+.choose-company{max-width:560px;margin:40px auto;background:#fff;border:1px solid #e4d7c7;border-radius:14px;padding:26px 28px}.choose-company h2{margin:0 0 8px;font-size:22px}.choose-company p{margin:0;color:#716254;line-height:1.5}.needs-choice{outline:3px solid #d9a43f;outline-offset:2px}
 </style>
 <meta name="theme-color" content="#351b0c"><link rel="stylesheet" href="/tymrak-theme.css">
 <script src="/support.js" defer></script></head>
@@ -106,10 +107,10 @@ async function showBillingBanner(access,role){try{let info=accessBannerText(acce
  if(!info)return;const banner=$("billingBanner");banner.classList.toggle("bad",info.tone==="bad");banner.replaceChildren(info.text);
  if(role==="admin"){const link=document.createElement("a");link.href="/billing.html";link.textContent=info.text.startsWith("Your last")?"Update your card":"Subscribe";banner.append(" ",link)}banner.hidden=false}catch{}}
 async function managerRequest(path,options={}){const{data:{session}}=await supabase.auth.getSession();if(!session)throw new Error("Your session has expired. Please sign in again.");currentSession=session;return fetch(path,{...options,headers:{...(options.headers||{}),Authorization:`Bearer ${session.access_token}`,...(selectedCompanyId?{"x-tymrak-organization-id":selectedCompanyId}:{})}})}
-async function readResponse(response){const data=await response.json().catch(()=>({}));if(response.status===401||response.status===403){await supabase.auth.signOut();window.location.replace("/manager-login.html");throw new Error("Manager access required")}if(!response.ok)throw new Error(data.error||"Unable to complete request");return data}
+async function readResponse(response){const data=await response.json().catch(()=>({}));if(response.status===401){await supabase.auth.signOut();window.location.replace("/manager-login.html");throw new Error("Your session has expired. Please sign in again.")}if(response.status===403&&!selectedCompanyId)throw new Error("Choose a business in the list at the top first.");if(!response.ok)throw new Error(data.error||"Unable to complete request");return data}
 function showNotice(element,message,type){element.textContent=message;element.className=`notice ${type}`}
 function clearNotice(element){element.textContent="";element.className="notice"}
-function setView(name){const employeeView=name==="employees",timecardView=name==="timecards",timeOffView=name==="timeoff";$("dashboardView").hidden=employeeView||timecardView||timeOffView;$("employeesView").hidden=!employeeView;$("timecardsView").hidden=!timecardView;$("timeOffView").hidden=!timeOffView;$("topbarTitle").textContent=employeeView?"Employees":timecardView?"Timecards":timeOffView?"Time Off":"Manager Portal";document.querySelectorAll("[data-view]").forEach(item=>item.classList.toggle("active",item.dataset.view===name));if(employeeView)loadEmployees();if(timecardView)loadTimecards(selectedPeriodKey);if(timeOffView)loadTimeOff()}
+function setView(name){if(!selectedCompanyId){const pick=$("companySelect");pick.focus();pick.classList.add("needs-choice");return}const employeeView=name==="employees",timecardView=name==="timecards",timeOffView=name==="timeoff";$("dashboardView").hidden=employeeView||timecardView||timeOffView;$("employeesView").hidden=!employeeView;$("timecardsView").hidden=!timecardView;$("timeOffView").hidden=!timeOffView;$("topbarTitle").textContent=employeeView?"Employees":timecardView?"Timecards":timeOffView?"Time Off":"Manager Portal";document.querySelectorAll("[data-view]").forEach(item=>item.classList.toggle("active",item.dataset.view===name));if(employeeView)loadEmployees();if(timecardView)loadTimecards(selectedPeriodKey);if(timeOffView)loadTimeOff()}
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>setView(button.dataset.view)));
 function cell(text,className=""){const td=document.createElement("td");td.textContent=text??"—";if(className)td.className=className;return td}
 function badge(text,kind){const td=document.createElement("td");const span=document.createElement("span");span.className=`status ${kind}`;span.textContent=text;td.append(span);return td}
@@ -247,18 +248,18 @@ async function initialize(){try{
   const memberships=initial.availableOrganizations||[];
   if(!memberships.length)throw new Error("No active company membership");
   const companySelect=$("companySelect");
-  const stored=sessionStorage.getItem("tymrak-company-id");
+  const stored=(sessionStorage.getItem("tymrak-company-id")||localStorage.getItem("tymrak-company-id"));
   const requested=new URLSearchParams(window.location.search).get("organization_id");
   selectedCompanyId=memberships.some(m=>m.organizationId===requested)?requested:(memberships.some(m=>m.organizationId===stored)?stored:(memberships.length===1?memberships[0].organizationId:null));
-  if(requested && selectedCompanyId===requested)sessionStorage.setItem("tymrak-company-id",requested);
+  if(requested && selectedCompanyId===requested)(localStorage.setItem("tymrak-company-id",requested),sessionStorage.setItem("tymrak-company-id",requested));
   companySelect.replaceChildren();
   if(memberships.length>1){const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select a company";companySelect.append(placeholder)}
   for(const membership of memberships){const option=document.createElement("option");option.value=membership.organizationId;option.textContent=membership.name||membership.organizationId;companySelect.append(option)}
   companySelect.hidden=memberships.length<2;
   companySelect.value=selectedCompanyId||"";
-  companySelect.addEventListener("change",()=>{if(!memberships.some(m=>m.organizationId===companySelect.value))return;sessionStorage.setItem("tymrak-company-id",companySelect.value);window.location.reload()});
-  if(!selectedCompanyId){$("loading").textContent="Select your company above to continue";$("loading").style.display="none";$("app").style.display="grid";document.querySelector(".content").hidden=true;return}
-  sessionStorage.setItem("tymrak-company-id",selectedCompanyId);
+  companySelect.addEventListener("change",()=>{if(!memberships.some(m=>m.organizationId===companySelect.value))return;(localStorage.setItem("tymrak-company-id",companySelect.value),sessionStorage.setItem("tymrak-company-id",companySelect.value));window.location.reload()});
+  if(!selectedCompanyId){$("loading").style.display="none";$("app").style.display="grid";const content=document.querySelector(".content");const prompt=document.createElement("div");prompt.className="choose-company";const title=document.createElement("h2");title.textContent="Which business do you want to open?";const hint=document.createElement("p");hint.textContent="You have access to more than one business. Choose one in the list at the top to see its employees, timecards and time off.";prompt.append(title,hint);content.replaceChildren(prompt);companySelect.classList.add("needs-choice");companySelect.focus();return}
+  (localStorage.setItem("tymrak-company-id",selectedCompanyId),sessionStorage.setItem("tymrak-company-id",selectedCompanyId));
   const data=await readResponse(await managerRequest("/api/manager-session"));
   if(!data.authorized||data.organizationId!==selectedCompanyId)throw new Error("Company access not authorized");
   const mainAdminCheck=await managerRequest("/api/main-admin-companies").catch(()=>null);

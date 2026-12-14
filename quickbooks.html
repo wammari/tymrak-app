@@ -20,7 +20,7 @@ import {createClient} from "/supabase-js.bundle.js";
 import {needsCompanyChoice,showCompanyPicker} from "./company-picker.js";
 const $=id=>document.getElementById(id);
 const el=(tag,props={},...children)=>{const node=Object.assign(document.createElement(tag),props);node.append(...children);return node};
-const selectedCompanyId=sessionStorage.getItem("tymrak-company-id");
+const selectedCompanyId=(sessionStorage.getItem("tymrak-company-id")||localStorage.getItem("tymrak-company-id"));
 let client,data=null,periodKey=null;
 function notice(type,text){const n=$("notice");n.className="notice "+type;n.textContent=text}
 async function request(method="GET",body,query=""){
