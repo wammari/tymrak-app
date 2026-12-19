@@ -13,6 +13,12 @@
       "release/customer-candidate": false
     }
   },
+  "rewrites": [
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

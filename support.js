@@ -13,6 +13,12 @@
     link.textContent = SUPPORT_EMAIL;
     link.style.color = "inherit";
     footer.append("Need help? Email ", link);
+    var legal = document.createElement("div");
+    legal.style.marginTop = "6px";
+    var privacy = document.createElement("a");
+    privacy.href = "/privacy"; privacy.textContent = "Privacy Policy"; privacy.style.color = "inherit";
+    legal.append(privacy);
+    footer.append(legal);
     // Pages with a side menu: keep it in the content column, not under the menu.
     var content = document.querySelector(".sidebar") && document.querySelector("main");
     (content || document.body).append(footer);
