@@ -52,7 +52,7 @@ Open items for the owner and lawyer:
 
 # Privacy Policy
 
-**Effective date:** [DATE]
+**Effective date:** December 19, 2026
 **Operator:** 1001822269 Ontario Corporation, operating as TYMRAK ("TYMRAK", "we", "us")
 **Address:** 2 Sparrow Court, Hamilton, ON L9A 4Z7
 **Privacy contact:** Waleed Ammari, Privacy Officer, info@tymrak.com
@@ -136,11 +136,14 @@ We use these providers to run TYMRAK. They handle information only to provide th
 | Supabase | Database and sign-in. The TYMRAK database is hosted in Canada. |
 | Vercel | Hosts and serves the web app, and estimates the approximate location of the network each punch comes from. |
 | Resend | Sends account emails (invitations, activation and password reset) and service notifications (for example timecard approvals, missed punches and billing reminders). |
-| Stripe | Processes businesses' subscription payments and invoices. Card details are entered directly with Stripe. Stripe receives the business's billing contact and address, not employees' time records. [REVIEWER: keep only if Stripe Managed Payments stays on: For subscription payments, Stripe's affiliate Link acts as the seller of record.] |
+| Stripe | Processes businesses' subscription payments and invoices. Card details are entered directly with Stripe. Stripe receives the business's billing contact and address, not employees' time records. For subscription payments, Stripe's affiliate Link acts as the seller of record. |
 | Intuit (QuickBooks Online) | Only for employers who connect it: receives approved regular hours to the employer's own QuickBooks company. Intuit's own privacy policy covers information once it is in QuickBooks. |
 | OpenStreetMap, Photon (Komoot) and unpkg | Show the map and address search to managers setting up workplaces. Your clock locations are not sent to these services. A manager's address search text and the map area they view are, along with the manager's IP address. |
 
-[REVIEWER: confirm where Vercel and Resend process data and add a cross-border statement if needed.]
+Some of these providers, including Vercel, Resend and Stripe, may process or store information outside Canada, including in the
+United States. Information stored outside Canada is subject to the laws of that country and may be accessible to its courts,
+law enforcement and national security authorities. We choose providers that protect information to a standard comparable to
+ours and limit what we share with each of them to what it needs.
 
 ## 7. Accounting software (QuickBooks Online)
 
@@ -161,7 +164,7 @@ permission to work with that one QuickBooks company. Then:
 
 TYMRAK does not delete records automatically. Employers decide how long records are kept, and employment-records laws may
 require them to keep hours and time-off records for a period. Records are kept until the employer asks us to remove them or
-until the account is deleted as described in section 9. [REVIEWER: set retention wording.]
+until the account is deleted as described in section 9.
 
 ## 9. Deleting your account
 
@@ -181,8 +184,8 @@ You can ask us, through your employer or directly, to:
 - withdraw location permission in your device settings (you will not be able to clock at a workplace that requires a location check).
 
 Depending on where you live, you may have further rights under federal or provincial privacy law, including the right to
-complain to a privacy regulator, such as the Office of the Privacy Commissioner of Canada. [REVIEWER: add provincial wording,
-including Quebec.]
+complain to a privacy regulator, such as the Office of the Privacy Commissioner of Canada. In Quebec, you can also contact the Commission d'accès à
+l'information du Québec; in Alberta and British Columbia, the provincial Information and Privacy Commissioner.
 
 ## 11. Security
 
