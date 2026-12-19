@@ -61,6 +61,43 @@ npm run sync
 ```
 Then build again in Xcode or Android Studio (or let GitHub build the Android test app).
 
+## Android: release build for Google Play
+
+Google Play needs a signed **Android App Bundle** (`.aab`). GitHub builds it; the signing key
+("upload key") stays with the owner and in GitHub's encrypted secrets, never in this repository.
+
+**Once: create the upload key on your Mac and give it to GitHub**
+1. Terminal:
+   ```
+   cd ~/Documents
+   keytool -genkeypair -v -keystore tymrak-upload.jks -alias tymrak-upload -keyalg RSA -keysize 2048 -validity 10000
+   ```
+   Choose a strong password (use the same one when it asks for the key password), and answer
+   the name questions (organization: 1001822269 Ontario Corporation, city Hamilton, province
+   ON, country CA). If the Mac says there's no Java, install Android Studio and run
+   `"/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool"` instead of `keytool`.
+2. **Back it up** (password manager or an encrypted USB key) with its password. If it's lost,
+   Google can reset it, but that takes days.
+3. `base64 -i tymrak-upload.jks | pbcopy` copies the key as text.
+4. GitHub → repository **Settings** → **Secrets and variables** → **Actions** → **New repository
+   secret**, four times:
+   | Name | Value |
+   |---|---|
+   | `ANDROID_UPLOAD_KEYSTORE_BASE64` | paste (from step 3) |
+   | `ANDROID_UPLOAD_KEYSTORE_PASSWORD` | the password |
+   | `ANDROID_UPLOAD_KEY_ALIAS` | `tymrak-upload` |
+   | `ANDROID_UPLOAD_KEY_PASSWORD` | the password |
+
+**Each release**
+1. GitHub → **Actions** → **TYMRAK Android release (Google Play)** → **Run workflow**, enter
+   the version (for example `1.0.0`).
+2. When it finishes, download the bundle from **Artifacts** (unzip it: `app-release.aab`).
+3. Play Console → the app → **Test and release** → a track (start with **Internal testing**)
+   → **Create new release** → upload the `.aab`. The first time, accept **Play App Signing**
+   (Google keeps the app signing key; ours is only the upload key).
+
+Every run gets a higher version code automatically, so a new bundle can always be uploaded.
+
 ## Before submitting to the stores (later)
 - [ ] Corporation name final; **D-U-N-S number** for it (Apple and Google both require one for an organization account).
 - [ ] **Apple Developer Program** (organization) and **Google Play Console** (organization) accounts.
