@@ -15,7 +15,7 @@ export const STATIC_SECURITY_HEADERS = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=()',
+  'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains'
 };
 const NATIVE_APP_ORIGINS = ['capacitor://localhost', 'https://localhost', 'ionic://localhost'];

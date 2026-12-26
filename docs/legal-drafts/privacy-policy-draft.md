@@ -77,6 +77,8 @@ For questions about how TYMRAK handles information, contact us using the details
 | Employment details | Position, department, province of work, hire date, employment status, termination date and reason | Your employer |
 | Time records | Clock in and clock out times, the source of each entry, notes added to an entry | You, or a manager correcting a record |
 | Location at clock time | Your device's latitude, longitude and accuracy at the moment you tap a clock or break button, and the name of the workplace it matched | Your device, with your permission |
+| Clock photos (only if your employer turns them on) | A photo of you taken by your device's camera when you clock in or clock out, and the date you agreed to this. Your manager may keep one as a comparison photo. TYMRAK does not use face recognition | Your device, with your agreement and permission |
+| Approved phone (only if your employer turns it on) | A random ID for the phone or browser you clock with (stored in scrambled form), its type, and when it was approved | Automatically, and your manager |
 | Network and device at clock time | The IP address the punch came from, the approximate location of that network (city and estimated coordinates), whether it was made in the TYMRAK app or a computer browser, the browser or app name, and automatic flags that help your employer review unusual punches | Automatically, with each punch |
 | Workplace details | Workplace name, address, map position and the allowed distance (geofence) | Your employer's managers |
 | Time off | Vacation request dates (full or half days), any note you write, the status, the manager's decision and note, and your balance | You and your manager |
@@ -101,6 +103,16 @@ whether it came from the TYMRAK app or a computer browser. TYMRAK compares these
 punches for your employer to review, for example a punch made from a network far from the workplace. Your employer can also
 require punches to come from the workplace's own internet connection. We do not use location or network information for
 advertising or for any purpose other than verifying clock entries.
+
+### Clock photos and approved phones
+
+Your employer can choose to ask for a photo when you clock in and clock out. TYMRAK explains this and asks you to agree before
+the first photo. The camera is used only at that moment: never on breaks, in the background or at any other time. Your employer's
+admins, and the managers who manage you, can look at the photo to confirm who clocked in. **No face recognition is used**: TYMRAK
+does not measure, analyse or compare faces. You can say no, or withdraw your agreement on the clock page, and ask your employer
+for another way to clock in.
+
+Your employer can also choose to accept your punches only from a phone a manager has approved.
 
 ## 4. How we use information
 
@@ -162,7 +174,10 @@ permission to work with that one QuickBooks company. Then:
 
 ## 8. How long we keep information
 
-TYMRAK does not delete records automatically. Employers decide how long records are kept, and employment-records laws may
+Clock photos are deleted automatically after 90 days, or sooner if the punch is refused or removed or your account is deleted. A comparison
+photo is deleted when you leave, withdraw your agreement, or your employer turns clock photos off. Deletion runs once a day.
+
+TYMRAK does not delete other records automatically. Employers decide how long records are kept, and employment-records laws may
 require them to keep hours and time-off records for a period. Records are kept until the employer asks us to remove them or
 until the account is deleted as described in section 9.
 
