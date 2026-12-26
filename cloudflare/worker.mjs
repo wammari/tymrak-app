@@ -7,6 +7,9 @@ import payrollReport from '../api/payroll-report.js';
 import hoursReport from '../api/hours-report.js';
 import quickbooks from '../api/quickbooks.js';
 import employeePunch from '../api/employee-punch.js';
+import employeePhotoAgreement from '../api/employee-photo-agreement.js';
+import clockSecurity from '../api/clock-security.js';
+import punchPhoto from '../api/punch-photo.js';
 import employees from '../api/employees.js';
 import employeeTimeOff from '../api/employee-time-off.js';
 import managerTimeOff from '../api/manager-time-off.js';
@@ -30,6 +33,9 @@ export const routes = {
   '/api/hours-report': hoursReport,
   '/api/quickbooks': quickbooks,
   '/api/employee-punch': employeePunch,
+  '/api/employee-photo-agreement': employeePhotoAgreement,
+  '/api/clock-security': clockSecurity,
+  '/api/punch-photo': punchPhoto,
   '/api/employees': employees,
   '/api/employee-time-off': employeeTimeOff,
   '/api/manager-time-off': managerTimeOff,

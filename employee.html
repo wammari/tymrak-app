@@ -381,6 +381,7 @@ h2 {
 .timeoff-submit{padding:12px 20px;border:0;border-radius:9px;background:#8d5316;color:#fff;font-weight:700;cursor:pointer}.timeoff-submit:disabled{opacity:.6;cursor:not-allowed}
 .timeoff-note{margin:12px 0 0;padding:11px;border-radius:8px;display:none}.timeoff-note.ok{display:block;background:#eaf6ec;color:#1d5c2e}.timeoff-note.bad{display:block;background:#fdecea;color:#b42318}
 .timeoff-list{list-style:none;margin:20px 0 0;padding:0}.timeoff-list li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #e4d7c7}.timeoff-list .when{font-weight:600}.timeoff-list .meta{font-size:13px;color:#716254}.timeoff-cancel{border:0;background:none;color:#b42318;font-weight:600;cursor:pointer;text-decoration:underline}
+.security-note{margin:14px auto 0;max-width:460px;font-size:14px;line-height:1.45;color:#716254}.security-note.warn{color:#8a4b00;font-weight:600}.security-note button{border:0;background:none;padding:4px;font:inherit;font-weight:600;color:#70400e;text-decoration:underline;cursor:pointer}
 .paused-note{margin:0;padding:14px 16px;border-radius:10px;background:#fbe3e1;color:#8f1f17;font-weight:600;line-height:1.45;text-align:center}
 </style>
 
@@ -442,6 +443,8 @@ h2 {
     <div id="buttonArea" class="button-area"></div>
 
     <div id="message" class="message"></div>
+
+    <div id="securityNote" class="security-note" hidden></div>
 
     <div id="reminderSetting" class="reminder-row" hidden></div>
 
@@ -511,6 +514,8 @@ import { createPunchClient } from "./punch-client.js";
 import { mountAccountDeletion } from "./account-deletion-ui.js";
 import { businessHeaders, businessSwitcher, chosenBusiness, loadMyBusinesses, showBusinessPicker } from "./employee-business.js";
 import { capturePunchLocation } from "./geolocation.js";
+import { phoneHeaders } from "./phone-id.js";
+import { PHOTO_PUNCHES, askPhotoAgreement, takePunchPhoto } from "./punch-camera.js";
 import { clearReminders, mountReminderSetting, remindersPlugin, syncReminders } from "./native-reminders.js";
 import { loadSupabaseConfiguration } from "./supabase-config.js";
 const deploymentConfiguration = await loadSupabaseConfiguration();
@@ -580,11 +585,13 @@ let workTimeZone = "America/Toronto";
 let punchClient = null;
 let punchBusy = false;
 let accountPaused = false;
+let photoRequired = false;
+let photoAgreed = false;
 async function punchRequest(method, body) {
     const {data,error} = await supabase.auth.getSession();
     if(error || !data.session) throw new Error("Session expired. Please sign in again.");
     const response = await fetch("/api/employee-punch", {
-        method, cache:"no-store", headers:{Authorization:`Bearer ${data.session.access_token}`,...businessHeaders(employee?.id),
+        method, cache:"no-store", headers:{Authorization:`Bearer ${data.session.access_token}`,...businessHeaders(employee?.id),...phoneHeaders(),
         ...(body?{"Content-Type":"application/json"}:{})}, ...(body?{body:JSON.stringify(body)}:{})
     });
     const result = await response.json();
@@ -966,6 +973,50 @@ function determineStatus(lastPunch) {
 }
 
 
+// Clock photos and approved phones, when the company uses them.
+async function savePhotoAgreement(agree) {
+    const {data,error} = await supabase.auth.getSession();
+    if(error || !data.session) throw new Error("Session expired. Please sign in again.");
+    const response = await fetch("/api/employee-photo-agreement", {method:"POST",cache:"no-store",
+        headers:{Authorization:`Bearer ${data.session.access_token}`,...businessHeaders(employee?.id),"Content-Type":"application/json"},body:JSON.stringify({agree})});
+    const result = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(result.error || "Your choice could not be saved. Please try again.");
+    photoAgreed = agree;
+}
+async function clockPhoto(punchType) {
+    if (!photoRequired || !PHOTO_PUNCHES.has(punchType)) return undefined;
+    if (!photoAgreed) {
+        if (!await askPhotoAgreement()) throw new Error("Your company asks for a photo to clock in or out. If you'd rather not, ask your manager for another way.");
+        await savePhotoAgreement(true);
+    }
+    return takePunchPhoto(punchType,{inApp:Boolean(remindersPlugin())});
+}
+function showSecurityNote(phoneStatus) {
+    const note = document.getElementById("securityNote");
+    note.replaceChildren(); note.className = "security-note";
+    const phoneText = {new:"Your first punch makes this your approved phone. After that, only this phone can clock you in or out.",
+        waiting:"Waiting for your manager to approve this phone. You can't clock in or out with it yet.",
+        needs_approval:"This isn't your approved phone. If you try to clock in or out, your manager will be asked to approve it.",
+        unknown:"Update the TYMRAK app to clock in or out."}[phoneStatus];
+    if (phoneText) { const p = document.createElement("div"); p.textContent = phoneText; note.append(p); if (phoneStatus !== "new") note.classList.add("warn"); }
+    if (photoRequired) {
+        const p = document.createElement("div"); p.textContent = "Your company asks for a photo when you clock in and out. ";
+        if (photoAgreed) {
+            const stop = document.createElement("button"); stop.type = "button"; stop.textContent = "Stop agreeing";
+            let armed = false;
+            stop.addEventListener("click", async () => {
+                if (!armed) { armed = true; stop.textContent = "Tap again: you'll need another way to clock in"; setTimeout(()=>{armed=false;stop.textContent="Stop agreeing"},5000); return; }
+                stop.disabled = true;
+                try { await savePhotoAgreement(false); showSecurityNote(phoneStatus); showMessage("success","Saved. Ask your manager for another way to clock in and out."); }
+                catch(error) { showMessage("error",error.message); stop.disabled = false; }
+            });
+            p.append(stop);
+        }
+        note.append(p);
+    }
+    note.hidden = !note.childElementCount;
+}
+
 async function loadTodaysPunches() {
 
     const response = await punchRequest("GET");
@@ -979,6 +1030,9 @@ async function loadTodaysPunches() {
     document.getElementById("locationNote").textContent = locationRequired
         ? locationNoteText
         : "Your company doesn't require a location to clock in, so TYMRAK won't ask for it.";
+    photoRequired = response.body.photoRequired === true;
+    photoAgreed = response.body.photoAgreed === true;
+    showSecurityNote(response.body.phoneStatus);
     currentStatus = determineStatus(response.body.lastPunch);
     // Phone app only: plan the clock-out / break reminders for this state.
     syncReminders({ status: currentStatus, punches: data || [], lastPunch: response.body.lastPunch, timeZone: workTimeZone });
@@ -1167,6 +1221,7 @@ async function loadEmployee() {
         }
 
         punchClient = createPunchClient({request:punchRequest,storage:localStorage,captureLocation:() => locationRequired ? capturePunchLocation() : Promise.resolve(undefined),
+            capturePhoto:clockPhoto,
             key:`tymrak-pending-punch:${deploymentConfiguration.supabaseUrl}:${employee.id}`,
             randomUUID:()=>crypto.randomUUID()});
         await loadTodaysPunches();

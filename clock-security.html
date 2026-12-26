@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><head><script src="/api-base.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clock security | TYMRAK</title>
+<style>body{font:16px system-ui;background:#fbf8f3;color:#35271e;margin:0}main{max-width:860px;margin:32px auto;padding:24px}a{color:#70400e}section{background:white;border:1px solid #e4d7c7;border-radius:12px;padding:24px;margin:20px 0}h2{margin-top:0}
+.setting{display:flex;gap:12px;align-items:flex-start;padding:12px 0;cursor:pointer}.setting input{width:20px;height:20px;margin:2px 0 0;flex:none}.setting strong{display:block}.muted,.setting span span{color:#716254;font-size:14px;line-height:1.45}
+button{font:inherit;padding:9px 16px;background:#8d5316;color:white;border:0;border-radius:6px;cursor:pointer}button:disabled{opacity:.55;cursor:default}button.secondary{background:white;color:#70400e;border:1px solid #cbbca9}
+.person{border-top:1px solid #e4d7c7;padding:14px 0;display:grid;gap:6px}.person:first-child{border-top:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.request{background:#fff4df;border-radius:8px;padding:12px;display:grid;gap:8px}
+.notice{display:none;padding:12px;border-radius:8px}.notice.error{display:block;background:#fff0ee;color:#b42318}.notice.success{display:block;background:#edf7ef;color:#1d6b3a}[hidden]{display:none!important}@media(max-width:600px){main{margin:0;padding:14px}section{padding:18px}}</style>
+<meta name="theme-color" content="#351b0c"><link rel="stylesheet" href="/tymrak-theme.css"><script src="/support.js" defer></script></head>
+<body class="workspace-page"><main><a class="brand-home" href="/manager.html" aria-label="TYMRAK manager portal"><span class="tymrak-brand-mark"><img src="/tymrak-logo.png" alt="TYMRAK — Time. Tracked Right." width="526" height="396"></span></a><a href="/manager.html">← Manager portal</a>
+<h1>Clock security</h1><p>Help prevent employees from clocking in for each other at <strong id="companyName">this business</strong>. Your location check keeps working as usual.</p>
+<div id="notice" class="notice" role="status"></div><p id="loading">Loading…</p>
+<div id="app" hidden>
+<section><h2>Settings</h2><form id="settings">
+<label class="setting"><input type="checkbox" id="requirePhoto"><span><strong>Photo at clock-in and clock-out</strong><span>Employees take a live photo, and you see it on their timecard. There's no face recognition: a person looks at the photo. Photos are deleted after 90 days. Each employee is asked to agree first.</span></span></label>
+<label class="setting"><input type="checkbox" id="requirePhone"><span><strong>One approved phone per employee</strong><span>The first phone an employee clocks with becomes their phone. Any other phone needs your approval.</span></span></label>
+<p id="settingsNote" class="muted"></p><button id="save" type="submit">Save settings</button></form></section>
+<section id="requestsBox" hidden><h2>New phone requests</h2><div id="requests"></div></section>
+<section><h2>Employees</h2><div id="people"></div></section>
+</div></main>
+<script type="module">
+import {loadSupabaseConfiguration} from "./supabase-config.js";
+import {createClient} from "/supabase-js.bundle.js";
+import {needsCompanyChoice,showCompanyPicker} from "./company-picker.js";
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...children)=>{const node=Object.assign(document.createElement(tag),props);node.append(...children);return node};
+const selectedCompanyId=(sessionStorage.getItem("tymrak-company-id")||localStorage.getItem("tymrak-company-id"));
+let client,state=null;
+function notice(type,text){const n=$("notice");n.className="notice "+type;n.textContent=text;n.scrollIntoView({block:"nearest"})}
+async function request(url,method="GET",body){
+ const {data:{session}}=await client.auth.getSession();if(!session)throw new Error("Sign in to the Manager Portal first.");
+ const response=await fetch(url,{method,headers:{Authorization:`Bearer ${session.access_token}`,"Content-Type":"application/json",...(selectedCompanyId?{"x-tymrak-organization-id":selectedCompanyId}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Clock security is unavailable. Please try again.");return data;
+}
+const day=value=>new Date(value).toLocaleDateString("en-CA",{year:"numeric",month:"short",day:"numeric"});
+function action(label,name,person,{secondary=true,ask,done}={}){
+ const button=el("button",{type:"button",className:secondary?"secondary":"",textContent:label});
+ button.addEventListener("click",async()=>{if(ask&&!confirm(ask))return;button.disabled=true;
+  try{await request("/api/clock-security","POST",{action:name,employeeId:person.id});await load();notice("success",done||"Saved.")}catch(error){notice("error",error.message);button.disabled=false}});
+ return button;
+}
+function render(){
+ $("requirePhoto").checked=state.requirePhoto;$("requirePhone").checked=state.requirePhone;
+ for(const id of ["requirePhoto","requirePhone","save"])$(id).disabled=!state.canChangeSettings;
+ $("save").hidden=!state.canChangeSettings;$("settingsNote").textContent=state.canChangeSettings?"Tell your employees before you turn these on, and make sure their TYMRAK app is up to date.":"Only this business's admins can change these settings.";
+ const waiting=state.requirePhone?state.employees.filter(e=>e.request):[];
+ $("requestsBox").hidden=!waiting.length;
+ $("requests").replaceChildren(...waiting.map(p=>{
+  const box=el("div",{className:"request"},el("strong",{textContent:p.name}),el("div",{textContent:`${p.request.label} · asked ${day(p.request.at)}`}));
+  if(p.request.usedBy.length)box.append(el("div",{textContent:`⚠ This phone is already used by ${p.request.usedBy.join(", ")}. Approve only if they share it, for example a tablet at work.`}));
+  box.append(p.canManage?el("div",{className:"actions"},action("Approve","approve_phone",p,{secondary:false,ask:`Did ${p.name} ask you for this? Their old phone will stop working for clocking.`,done:`${p.name} can now clock with this phone.`}),action("Decline","decline_phone",p,{done:"Request declined."})):el("div",{className:"muted",textContent:"Another manager or an admin has to approve your own phone."}));
+  return box}));
+ $("people").replaceChildren(...state.employees.map(p=>{
+  const photo=p.photoExempt?"No photo needed (exempt)":p.photoAgreed?"Agreed to photos":p.photoDeclined?"Doesn't agree to photos: exempt them, or give them another way to clock in":"Hasn't been asked about photos yet";
+  const row=el("div",{className:"person"},el("strong",{textContent:p.name}),el("div",{className:"muted",textContent:`Phone: ${p.phone?`${p.phone.label}, since ${day(p.phone.since)}`:"none yet"}`}),el("div",{className:"muted",textContent:photo}));
+  if(p.canManage){const actions=el("div",{className:"actions"},p.photoExempt?action("Ask for photos again","require_photo",p):action("Exempt from photos","exempt_photo",p));
+   if(p.phone)actions.append(action("Reset phone","reset_phone",p,{ask:`Forget ${p.name}'s phone? The next phone they clock with becomes their phone.`,done:`${p.name}'s next punch sets their phone.`}));row.append(actions)}
+  return row}));
+ if(!state.employees.length)$("people").append(el("p",{className:"muted",textContent:"No active employees to show."}));
+}
+async function load(){state=await request("/api/clock-security");render()}
+$("settings").addEventListener("submit",async event=>{event.preventDefault();const button=$("save");button.disabled=true;
+ try{await request("/api/clock-security","POST",{action:"settings",requirePhoto:$("requirePhoto").checked,requirePhone:$("requirePhone").checked});await load();notice("success","Settings saved.")}catch(error){notice("error",error.message)}finally{button.disabled=false}});
+try{
+ const config=await loadSupabaseConfiguration();client=createClient(config.supabaseUrl,config.supabasePublishableKey);
+ const session=await request("/api/manager-session");
+ if(needsCompanyChoice(session,{adminOnly:false})){if(showCompanyPicker(session,{adminOnly:false,what:"clock security"}))throw Object.assign(new Error(""),{picker:true});throw new Error("You aren't a manager of any business yet.")}
+ const company=(session.availableOrganizations||[]).find(o=>o.organizationId===session.organizationId);if(company?.name)$("companyName").textContent=company.name;
+ await load();$("app").hidden=false;
+}catch(error){if(!error.picker)notice("error",error.message)}finally{$("loading").hidden=true}
+</script></body></html>
