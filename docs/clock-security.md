@@ -33,6 +33,11 @@ The test version talks to the **test site** (staging), never to the live app.
 
 Known limit: deleting the app clears its random ID, so a reinstalled app needs approval again.
 
+## Try it on an Android phone
+Every pull request builds **TYMRAK Test** (GitHub → Actions → TYMRAK Android test app → Artifacts → `tymrak-test-site-app`). It
+uses the test site, and installs beside the real app. The test site's Vercel Authentication must be off for the app to reach it.
+Then follow the same checks as for the iPhone, and also: clock in with the phone's Back button pressed while the camera is open.
+
 ## Notes for Apple's reviewers (camera)
 "The camera is used only if the employer turns on clock photos. It takes one photo when the employee taps Clock In or Clock Out,
 after they agree. No face recognition or face data is used. Photos are visible to the employee's managers and deleted after 90 days."
