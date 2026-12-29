@@ -31,7 +31,13 @@ android {
             }
         }
     }
+    // "TYMRAK Test": talks to the test site and installs beside the real app (its own ID and name).
+    def testSite = System.getenv("TYMRAK_TEST_APP") == "true"
+    if (testSite) sourceSets.debug.res.srcDirs += "src/testsite/res"
     buildTypes {
+        debug {
+            if (testSite) applicationIdSuffix ".test"
+        }
         release {
             if (uploadKey) signingConfig signingConfigs.release
             minifyEnabled false

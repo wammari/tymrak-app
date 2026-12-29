@@ -41,7 +41,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "geolocation=(self), camera=(), microphone=(), payment=()"
+          "value": "geolocation=(self), camera=(self), microphone=(), payment=()"
         },
         {
           "key": "Strict-Transport-Security",
@@ -58,6 +58,10 @@
     {
       "path": "/api/billing-sync",
       "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/punch-photo-cleanup",
+      "schedule": "0 9 * * *"
     }
   ]
 }

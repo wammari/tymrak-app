@@ -8,6 +8,7 @@
     "build": "node scripts/build-www.mjs",
     "sync": "npm run build && npx cap sync",
     "assets": "npx @capacitor/assets generate --ios --android",
+    "ios:test": "TYMRAK_API_BASE=${TYMRAK_TEST_SITE:-https://tymrak-staging-git-feature-punch-photos-wammari.vercel.app} npm run ios",
     "ios": "npm run sync && npx cap open ios",
     "android": "npm run sync && npx cap open android"
   },

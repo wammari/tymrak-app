@@ -71,6 +71,7 @@ export default async function handler(req, res) {
     let approvals = [];
     let corrections = [];
     let locations = [];
+    const photographed = new Set();
     if (employeeIds.length) {
       const earliest = Math.min(...employees.map(employee => {
         const zone = PROVINCE_TIME_ZONES[employee.province] || "America/Toronto";
@@ -111,6 +112,16 @@ export default async function handler(req, res) {
         console.error("Manager timecard punch locations unavailable", { stage: "locations_query", resource: "punch_location_verifications" });
         locations = [];
       }
+      // Which punches have a clock photo (the photo itself loads only when a manager opens it).
+      try {
+        const punchIds = punches.map(punch => Number(punch.id)).filter(Number.isFinite);
+        for (let i = 0; i < punchIds.length; i += 200) {
+          for (const row of await databaseRows(`${supabaseUrl}/rest/v1/punch_photos?organization_id=eq.${authorization.organizationId}&punch_id=in.(${punchIds.slice(i, i + 200).join(",")})&select=punch_id&order=punch_id.asc`, databaseHeaders(secretKey))) photographed.add(String(row.punch_id));
+        }
+      } catch {
+        console.error("Manager timecard clock photos unavailable", { stage: "photos_query", resource: "punch_photos" });
+        photographed.clear();
+      }
     }
     // Pay rates: admins only. Managers' responses never include rates or pay.
     const isAdmin = authorization.role === "admin";
@@ -137,7 +148,7 @@ export default async function handler(req, res) {
         latitude: l.latitude, longitude: l.longitude, networkCity: l.network_city || null,
         networkDistanceKm: l.network_distance_km === null || l.network_distance_km === undefined ? null : Math.round(l.network_distance_km),
         device: l.device_kind || null, flags: l.flags || [] }]));
-      return { punchLocations: found, flaggedPunches: Object.values(found).filter(l => l.flags.length).length };
+      return { punchPhotos: [...ids].filter(id => photographed.has(id)), punchLocations: found, flaggedPunches: Object.values(found).filter(l => l.flags.length).length };
     };
     const cards = employees.map(employee => {
       const employeePunches = punches.filter(punch => punch.employee_id === employee.id);

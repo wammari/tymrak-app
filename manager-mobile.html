@@ -69,6 +69,7 @@ details.more summary{cursor:pointer;color:var(--accent-dark);font-weight:700;mar
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
   <section id="timecardsTab">
+    <div id="phoneRequests"></div>
     <div class="period"><button id="prevPeriod" type="button" aria-label="Previous pay period">‹</button><div><div class="period-label" id="periodLabel">Pay period</div><strong id="periodDates">…</strong></div><button id="nextPeriod" type="button" aria-label="Next pay period">›</button></div>
     <button id="approveReady" class="primary" type="button" hidden></button>
     <div id="cardList"><div class="empty">Loading timecards…</div></div>
@@ -121,6 +122,7 @@ function accessBannerText(access,role){if(!access||!access.endsAt)return null;co
  if(access.state==="grace")return{tone:"bad",text:`${what} ended on ${day(ends)}. Subscribe by ${day(lock)} to keep using TYMRAK.${ask}`};
  const left=Math.ceil((ends-now)/86400000);if(access.reason==="trial"&&left<=7)return{tone:"warn",text:`Your free trial ends in ${left} day${left===1?"":"s"}.${ask}`};return null}
 
+import { photoControl } from "./punch-photos.js";
 import { FLAG_HELP, flagTexts, locationSummary, mapUrl } from "./punch-location.js";
 import { loadSupabaseConfiguration } from "./supabase-config.js";
 import { createClient } from "./supabase-js.bundle.js";
@@ -172,6 +174,27 @@ function confirmSheet(text, { title = "Please confirm", yes = "Confirm", danger 
   });
 }
 
+const photoRequest = (method, punchId) => method === "GET" ? request(`/api/punch-photo?punchId=${punchId}`) : post("/api/punch-photo", { punchId });
+
+// ---------- New-phone requests (only when the company uses approved phones) ----------
+async function loadPhoneRequests() {
+  const box = $("phoneRequests"); box.replaceChildren();
+  let data; try { data = await request("/api/clock-security"); } catch { return; }
+  for (const person of data.requirePhone ? data.employees.filter(e => e.request) : []) {
+    const say = text => el("div", { className: "req-note", textContent: text });
+    const row = el("div", { className: "req" }, el("strong", { textContent: `${person.name} wants to use a new phone` }), say(person.request.label));
+    if (person.request.usedBy.length) row.append(say(`⚠ This phone is already used by ${person.request.usedBy.join(", ")}. Approve only if they share it, for example a tablet at work.`));
+    if (person.canManage) {
+      const yes = el("button", { type: "button", className: "primary", textContent: "Approve" }), no = el("button", { type: "button", className: "secondary", textContent: "Decline" });
+      const act = async action => { yes.disabled = no.disabled = true; try { await post("/api/clock-security", { action, employeeId: person.id }); notice(action === "approve_phone" ? `${person.name} can now clock with this phone.` : "Request declined."); } catch (error) { notice(error.message, "error"); } await loadPhoneRequests(); };
+      yes.addEventListener("click", async () => { if (await confirmSheet(`Did ${person.name} ask you for this? Their old phone will stop working for clocking.`, { title: "Approve new phone", yes: "Approve" })) act("approve_phone"); });
+      no.addEventListener("click", () => act("decline_phone"));
+      row.append(el("div", { className: "acts" }, no, yes));
+    } else row.append(say("Another manager or an admin has to approve your own phone."));
+    box.append(row);
+  }
+}
+
 // ---------- Timecards ----------
 function lockReason(card) {
   if (card.isSelf === true) return "This is your own timecard. Another manager or an admin reviews it.";
@@ -187,6 +210,7 @@ function statusPill(card) {
 const readyToApprove = () => cards.filter(c => c.approvalStatus !== "Approved" && !c.isSelf && !c.exceptionCount && c.totalMilliseconds > 0);
 
 async function loadTimecards(key = period?.key) {
+  loadPhoneRequests();
   $("cardList").replaceChildren(el("div", { className: "empty", textContent: "Loading timecards…" }));
   try {
     const data = await request(`/api/manager-timecards${key ? `?period=${encodeURIComponent(key)}` : ""}`);
@@ -265,7 +289,8 @@ function showDetail(card) {
       const fix = latest.get(String(punch.id));
       const row = el("div", { className: "punch" }, el("span", { className: "what", textContent: LABELS[punch.punch_type] || punch.punch_type }), el("span", { className: "when", textContent: timeIn(punch.punched_at, province) }),
         fix ? el("span", { className: "note", textContent: `${fix.action === "added" ? "Added" : "Corrected"}: ${fix.reason}` }) : null,
-        ...placeOf(card.punchLocations?.[String(punch.id)]));
+        ...placeOf(card.punchLocations?.[String(punch.id)]),
+        card.punchPhotos?.includes(String(punch.id)) ? photoControl(String(punch.id), card.employee.first_name, photoRequest) : null);
       if (!lock) {
         const edit = el("button", { type: "button", className: "link", textContent: "Edit" }); edit.setAttribute("aria-label", `Edit ${LABELS[punch.punch_type]} at ${timeIn(punch.punched_at, province)}`);
         const remove = el("button", { type: "button", className: "link red", textContent: "Remove" }); remove.setAttribute("aria-label", `Remove ${LABELS[punch.punch_type]} at ${timeIn(punch.punched_at, province)}`);
