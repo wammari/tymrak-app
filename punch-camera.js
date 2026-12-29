@@ -1,6 +1,7 @@
 // The live photo at clock-in and clock-out. It comes straight from the camera (there is no
 // "choose from gallery"), only while this screen is open, and is shrunk on the phone before it
 // is sent. Works in the TYMRAK app and in a browser.
+import { checkFaces, loadFaceCounter } from "./face-counter.js";
 export const PHOTO_PUNCHES = new Set(["clock_in", "clock_out"]);
 const MAX_BASE64 = 110000; // the server accepts up to 90 KB
 const WIDTH = 480;
@@ -45,9 +46,12 @@ function overlay(doc, label) {
 }
 const make = (doc, tag, props) => Object.assign(doc.createElement(tag), props);
 
-// Resolves with the photo; rejects with a plain message when it's cancelled or the camera fails.
-export async function takePunchPhoto(punchType, { doc = document, devices = navigator.mediaDevices, inApp = false } = {}) {
+// Resolves with { photo, check }: check is "one", "not_seen" (accepted after three tries without a
+// clear face, for the manager to look at) or "unchecked" (the face check could not run). A photo
+// with more than one person is never accepted. Rejects with a plain message when it's cancelled or the camera fails.
+export async function takePunchPhoto(punchType, { doc = document, devices = navigator.mediaDevices, inApp = false, check = checkFaces, prepare = loadFaceCounter } = {}) {
   if (!devices?.getUserMedia) throw new Error(cameraMessage({ name: "NotFoundError" }, inApp));
+  prepare().catch(() => {});
   let stream;
   try { stream = await devices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } }); }
   catch (error) { throw new Error(cameraMessage(error, inApp)); }
@@ -58,7 +62,7 @@ export async function takePunchPhoto(punchType, { doc = document, devices = navi
   let onHide = null, slow = null;
   const stop = () => { stream.getTracks().forEach(item => item.stop()); if (onHide) doc.removeEventListener("visibilitychange", onHide); clearTimeout(slow); root.remove(); };
   try {
-    const hint = make(doc, "p", { textContent: "Look at the camera, with your face in the picture." });
+    const hint = make(doc, "p", { textContent: "Look at the camera. Only you should be in the picture." });
     hint.setAttribute("role", "status");
     const video = make(doc, "video", { autoplay: true, muted: true, playsInline: true, srcObject: stream });
     video.setAttribute("playsinline", ""); // needed on iPhone, or the video opens full screen
@@ -68,7 +72,8 @@ export async function takePunchPhoto(punchType, { doc = document, devices = navi
     // A call, Siri or another app can take the camera away; an iPhone then shows a frozen picture.
     // The photo has to be live, so the button works only while the camera is really running.
     const live = () => Boolean(video.videoWidth) && !track?.muted && track?.readyState !== "ended";
-    const ready = () => { go.disabled = !live(); };
+    let busy = false, misses = 0;
+    const ready = () => { go.disabled = busy || !live(); };
     track?.addEventListener?.("mute", ready); track?.addEventListener?.("unmute", ready);
     slow = setTimeout(() => { if (go.disabled) hint.textContent = "The camera is slow to start. If nothing shows, tap Cancel and try again."; }, 8000);
     video.addEventListener("loadeddata", ready); video.addEventListener("playing", ready);
@@ -79,9 +84,9 @@ export async function takePunchPhoto(punchType, { doc = document, devices = navi
       onHide = () => { if (doc.visibilityState === "hidden") reject(new Error("The camera was closed because you left TYMRAK. Please try again.")); };
       doc.addEventListener("visibilitychange", onHide);
       track?.addEventListener?.("ended", () => reject(new Error("The camera stopped. Please try again.")));
-      go.addEventListener("click", () => {
+      go.addEventListener("click", async () => {
         try {
-          if (!live()) { ready(); return; }
+          if (busy || !live()) { ready(); return; }
           // Keep exactly what the preview shows (3:4, centred), nothing beside it.
           const width = Math.min(video.videoWidth, video.videoHeight * 0.75), height = width / 0.75;
           const canvas = doc.createElement("canvas"), scale = Math.min(1, WIDTH / width);
@@ -89,7 +94,12 @@ export async function takePunchPhoto(punchType, { doc = document, devices = navi
           const context = canvas.getContext("2d", { willReadFrequently: true });
           context.drawImage(video, (video.videoWidth - width) / 2, (video.videoHeight - height) / 2, width, height, 0, 0, canvas.width, canvas.height);
           if (tooDark(context.getImageData(0, 0, canvas.width, canvas.height).data)) { hint.textContent = "It's too dark to see you. Move somewhere brighter and try again."; return; }
-          resolve(encodeFrame(canvas));
+          busy = true; go.disabled = true; hint.textContent = "Checking the photo…";
+          const people = await check(canvas);
+          busy = false; ready();
+          if (people === "many") { hint.textContent = "Only you should be in the photo. Ask others to step out of the picture and try again."; return; }
+          if (people === "none" && (misses += 1) < 3) { hint.textContent = "We can't see your face clearly. Face the camera in good light, hold still and try again."; return; }
+          resolve({ photo: encodeFrame(canvas), check: people === "none" ? "not_seen" : people });
         } catch (error) { reject(error); }
       });
       go.focus?.();
@@ -103,7 +113,7 @@ export function askPhotoAgreement({ doc = document } = {}) {
   for (const text of [
     "Your company asks for a photo of you each time you clock in and clock out, to confirm it's you. No photo is taken for breaks or at any other time.",
     "Your company's admins and the managers who manage you can see it. It isn't public or used for anything else.",
-    "TYMRAK does not use face recognition. A person looks at the photo.",
+    "Your phone checks that one face is in the photo. It only counts faces: it doesn't recognise who you are. TYMRAK does not use face recognition. A person looks at the photo.",
     "Each photo is deleted after 90 days. Your manager may keep one as a comparison photo while you work here.",
     "You can say no, or change your mind later on this page. Ask your manager for another way to clock in."
   ]) list.append(make(doc, "li", { textContent: text }));

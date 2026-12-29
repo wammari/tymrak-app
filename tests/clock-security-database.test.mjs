@@ -146,3 +146,16 @@ test('nothing is reachable from the browser',async()=>{
   try{await assert.rejects(db.query(sql),/permission denied/,sql);}finally{await db.exec('rollback to s');await db.exec('reset role');}
  }
 });
+
+test('photo review: the check is noted once, managers decide only for their people, companies stay apart',async()=>{
+ await settings(true,false);await agree();const request=crypto.randomUUID();await reserve(request);
+ await db.query("select note_photo_check($1,'not_seen')",[request]);await db.query("select note_photo_check($1,'many')",[request]);
+ const a=await punch('clock_in',{request,photo:true});await db.query("select note_photo_check($1,'one')",[request]);
+ assert.equal((await one('select face_check from punch_photos')).face_check,'not_seen','fixed once the punch is recorded');
+ const review=(who,verdict,company=org)=>one('select review_punch_photo($1,$2,$3,$4) r',[who,company,a.punch.id,verdict]).then(x=>x.r);
+ assert.equal((await review(admin,'maybe')).error,'invalid_request');assert.equal((await review(user,'ok')).error,'manager_required');assert.equal((await review(admin,'ok',org2)).error,'manager_required');
+ await db.exec(`insert into user_roles(auth_user_id,role,organization_id) values('${user2}','manager','${org}');`);assert.equal((await review(user2,'ok')).error,'photo_not_found','not their employee');
+ assert.equal((await review(admin,'ok')).success,true);assert.equal((await review(admin,'not_them')).success,true);
+ const saved=await one('select review,reviewed_by from punch_photos');assert.equal(saved.review,'not_them');assert.equal(saved.reviewed_by,admin);
+ for(const role of ['anon','authenticated']){await db.exec('savepoint s');await db.exec(`set role ${role}`);try{await assert.rejects(db.query(`select review_punch_photo('${admin}','${org}',1,'ok')`),/permission denied/);}finally{await db.exec('rollback to s');await db.exec('reset role');}}
+});

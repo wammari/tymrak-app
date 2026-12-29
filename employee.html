@@ -515,6 +515,7 @@ import { mountAccountDeletion } from "./account-deletion-ui.js";
 import { businessHeaders, businessSwitcher, chosenBusiness, loadMyBusinesses, showBusinessPicker } from "./employee-business.js";
 import { capturePunchLocation } from "./geolocation.js";
 import { phoneHeaders } from "./phone-id.js";
+import { loadFaceCounter } from "./face-counter.js";
 import { PHOTO_PUNCHES, askPhotoAgreement, takePunchPhoto } from "./punch-camera.js";
 import { clearReminders, mountReminderSetting, remindersPlugin, syncReminders } from "./native-reminders.js";
 import { loadSupabaseConfiguration } from "./supabase-config.js";
@@ -1032,6 +1033,7 @@ async function loadTodaysPunches() {
         : "Your company doesn't require a location to clock in, so TYMRAK won't ask for it.";
     photoRequired = response.body.photoRequired === true;
     photoAgreed = response.body.photoAgreed === true;
+    if (photoRequired && photoAgreed) loadFaceCounter().catch(() => {}); // ready before the camera opens
     showSecurityNote(response.body.phoneStatus);
     currentStatus = determineStatus(response.body.lastPunch);
     // Phone app only: plan the clock-out / break reminders for this state.

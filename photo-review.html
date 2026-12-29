@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><script src="/api-base.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Photo review | TYMRAK</title>
+<style>body{font:16px system-ui;background:#fbf8f3;color:#35271e;margin:0}main{max-width:860px;margin:32px auto;padding:24px}a{color:#70400e}section{background:white;border:1px solid #e4d7c7;border-radius:12px;padding:24px;margin:20px 0}h2{margin-top:0}
+.setting{display:flex;gap:12px;align-items:flex-start;padding:12px 0;cursor:pointer}.setting input{width:20px;height:20px;margin:2px 0 0;flex:none}.setting strong{display:block}.muted,.setting span span{color:#716254;font-size:14px;line-height:1.45}
+button{font:inherit;padding:9px 16px;background:#8d5316;color:white;border:0;border-radius:6px;cursor:pointer}button:disabled{opacity:.55;cursor:default}button.secondary{background:white;color:#70400e;border:1px solid #cbbca9}
+.person{border-top:1px solid #e4d7c7;padding:14px 0;display:grid;gap:6px}.person:first-child{border-top:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.request{background:#fff4df;border-radius:8px;padding:12px;display:grid;gap:8px}
+.notice{display:none;padding:12px;border-radius:8px}.notice.error{display:block;background:#fff0ee;color:#b42318}.notice.success{display:block;background:#edf7ef;color:#1d6b3a}.days{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:16px 0}.days input[type=date]{font:inherit;padding:8px;border:1px solid #cbbca9;border-radius:6px}.card{background:white;border:1px solid #e4d7c7;border-radius:12px;padding:16px;margin:14px 0;display:grid;gap:10px}.card.not_them{border-color:#b42318}.card.ok{border-color:#1d6b3a}.pics{display:flex;gap:12px;min-height:120px}.pics figure{margin:0;flex:1 1 0;max-width:230px}.pics img{width:100%;border-radius:10px;display:block}.pics figcaption{font-size:13px;color:#716254;margin-top:4px}.warn{background:#fff4df;border-radius:8px;padding:8px 10px;font-size:14px}[hidden]{display:none!important}@media(max-width:600px){main{margin:0;padding:14px}section{padding:18px}}</style>
+<meta name="theme-color" content="#351b0c"><link rel="stylesheet" href="/tymrak-theme.css"><script src="/support.js" defer></script></head>
+<body class="workspace-page"><main><a class="brand-home" href="/manager.html" aria-label="TYMRAK manager portal"><span class="tymrak-brand-mark"><img src="/tymrak-logo.png" alt="TYMRAK — Time. Tracked Right." width="526" height="396"></span></a><a href="/manager.html">← Manager portal</a>
+<h1>Photo review</h1><p>Check who clocked in and out at <strong id="companyName">this business</strong>. Compare each photo with the comparison photo.</p>
+<div id="notice" class="notice" role="status"></div><p id="loading">Loading…</p>
+<div id="app" hidden><div class="days"><button type="button" class="secondary" id="before" aria-label="Previous day">‹</button><input type="date" id="date" aria-label="Day"><button type="button" class="secondary" id="after" aria-label="Next day">›</button><label><input type="checkbox" id="todo" checked> Only photos to review</label></div>
+<p id="summary" class="muted" role="status"></p><div id="list"></div></div></main>
+<script type="module">
+import {loadSupabaseConfiguration} from "./supabase-config.js";
+import {createClient} from "/supabase-js.bundle.js";
+import {needsCompanyChoice,showCompanyPicker} from "./company-picker.js";
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...children)=>{const node=Object.assign(document.createElement(tag),props);node.append(...children);return node};
+const selectedCompanyId=(sessionStorage.getItem("tymrak-company-id")||localStorage.getItem("tymrak-company-id"));
+let client,state=null;
+function notice(type,text){const n=$("notice");n.className="notice "+type;n.textContent=text;n.scrollIntoView({block:"nearest"})}
+async function request(url,method="GET",body){
+ const {data:{session}}=await client.auth.getSession();if(!session)throw new Error("Sign in to the Manager Portal first.");
+ const response=await fetch(url,{method,headers:{Authorization:`Bearer ${session.access_token}`,"Content-Type":"application/json",...(selectedCompanyId?{"x-tymrak-organization-id":selectedCompanyId}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Photo review is unavailable. Please try again.");return data;
+}
+const clockTime=value=>new Date(value).toLocaleTimeString("en-CA",{hour:"numeric",minute:"2-digit"});
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const CHECKS={not_seen:"No clear face was found in this photo. Look closely.",unchecked:"The one-person check couldn't run on this phone. Make sure there's only one person."};
+let photos=[],loadNumber=0;
+const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){observer.unobserve(entry.target);entry.target.show()}}),{rootMargin:"300px"});
+function card(p){
+ const pics=el("div",{className:"pics",textContent:"Loading photo…"}),status=el("div",{className:"muted"}),box=el("article",{className:"card"},el("div",{},el("strong",{textContent:p.name}),el("div",{className:"muted",textContent:`${p.type==="clock_out"?"Clock out":"Clock in"} · ${clockTime(p.at)}`})));
+ if(CHECKS[p.check])box.append(el("div",{className:"warn",textContent:`⚠ ${CHECKS[p.check]}`}));
+ const keep=el("button",{type:"button",className:"secondary",textContent:`This is ${p.name.split(" ")[0]}: use as comparison photo`,hidden:true});
+ pics.show=async()=>{try{const data=await request(`/api/punch-photo?punchId=${p.punchId}`);
+   const figure=(src,text)=>el("figure",{},el("img",{src,alt:`${text}: ${p.name}`}),el("figcaption",{textContent:text}));
+   pics.replaceChildren(figure(data.photo,"This photo"),data.reference?figure(data.reference,"Comparison photo"):el("p",{className:"muted",textContent:"No comparison photo yet. If you're sure who this is, use this one."}));keep.hidden=Boolean(data.reference)||!p.canReview}
+  catch(error){pics.textContent=error.message}};
+ const ok=el("button",{type:"button",textContent:"Looks right"}),no=el("button",{type:"button",className:"secondary",textContent:"Not them"});
+ const paint=()=>{box.className=`card ${p.review||""}`;ok.disabled=p.review==="ok";no.disabled=p.review==="not_them";
+  status.replaceChildren();if(p.review==="ok")status.textContent="✓ You or another manager confirmed this photo.";
+  if(p.review==="not_them")status.append("Marked as not them. The punch still counts until you change it: ",el("a",{href:"/manager.html",textContent:"open Timecards to correct or remove it"}),".")};
+ const decide=async verdict=>{ok.disabled=no.disabled=true;try{await request("/api/photo-review","POST",{punchId:p.punchId,verdict});p.review=verdict;summary()}catch(error){notice("error",error.message)}paint()};
+ ok.addEventListener("click",()=>decide("ok"));no.addEventListener("click",()=>decide("not_them"));
+ keep.addEventListener("click",async()=>{keep.disabled=true;try{await request("/api/punch-photo","POST",{punchId:p.punchId});keep.hidden=true;notice("success",`Saved. ${p.name}'s next photos show beside this one.`);await pics.show()}catch(error){notice("error",error.message);keep.disabled=false}});
+ box.append(pics,status,p.canReview?el("div",{className:"actions"},ok,no,keep):el("div",{className:"muted",textContent:"Another manager or an admin has to review your own photos."}));paint();observer.observe(pics);return box;
+}
+function summary(){const left=photos.filter(p=>!p.review).length;$("summary").textContent=photos.length?`${photos.length} photo${photos.length===1?"":"s"} this day, ${left} to review.`:"No clock photos this day."}
+function draw(){observer.disconnect();const shown=photos.filter(p=>!$("todo").checked||!p.review).sort((a,b)=>(b.check!=="one")-(a.check!=="one"));$("list").replaceChildren(...shown.map(card));summary()}
+async function load(){const number=++loadNumber,[y,m,d]=$("date").value.split("-").map(Number);if(!y)return;
+ const data=await request(`/api/photo-review?from=${new Date(y,m-1,d).toISOString()}&to=${new Date(y,m-1,d+1).toISOString()}`);if(number!==loadNumber)return;photos=data.photos;draw()}
+const reload=()=>{$("notice").className="notice";load().catch(error=>notice("error",error.message))};
+const move=n=>{const [y,m,d]=$("date").value.split("-").map(Number);$("date").value=iso(new Date(y,m-1,d+n));reload()};
+$("date").value=iso(new Date());$("date").addEventListener("change",reload);$("before").addEventListener("click",()=>move(-1));$("after").addEventListener("click",()=>move(1));$("todo").addEventListener("change",draw);
+try{
+ const config=await loadSupabaseConfiguration();client=createClient(config.supabaseUrl,config.supabasePublishableKey);
+ const session=await request("/api/manager-session");
+ if(needsCompanyChoice(session,{adminOnly:false})){if(showCompanyPicker(session,{adminOnly:false,what:"photo review"}))throw Object.assign(new Error(""),{picker:true});throw new Error("You aren't a manager of any business yet.")}
+ const company=(session.availableOrganizations||[]).find(o=>o.organizationId===session.organizationId);if(company?.name)$("companyName").textContent=company.name;
+ await load();$("app").hidden=false;
+}catch(error){if(!error.picker)notice("error",error.message)}finally{$("loading").hidden=true}
+</script></body></html>

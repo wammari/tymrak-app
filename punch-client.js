@@ -16,7 +16,7 @@ export function createPunchClient({request,storage,key,randomUUID,captureLocatio
         storage.setItem(key,JSON.stringify(pending));
       }
       // GPS is not persisted in local storage. Retries keep the request ID but obtain a fresh reading.
-      const response=await request('POST',{...pending,...(location?{location}:{}),...(photo?{photo}:{})});
+      const response=await request('POST',{...pending,...(location?{location}:{}),...(photo?{photo:photo.photo,photoCheck:photo.check}:{})});
       // A server 5xx can mean the write committed but the response was lost.
       if(response.ok || response.status<500) { storage.removeItem(key);pending=null; }
       if(!response.ok) {

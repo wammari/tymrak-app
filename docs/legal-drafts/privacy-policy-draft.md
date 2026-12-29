@@ -108,8 +108,10 @@ advertising or for any purpose other than verifying clock entries.
 
 Your employer can choose to ask for a photo when you clock in and clock out. TYMRAK explains this and asks you to agree before
 the first photo. The camera is used only at that moment: never on breaks, in the background or at any other time. Your employer's
-admins, and the managers who manage you, can look at the photo to confirm who clocked in. **No face recognition is used**: TYMRAK
-does not measure, analyse or compare faces. You can say no, or withdraw your agreement on the clock page, and ask your employer
+admins, and the managers who manage you, can look at the photo to confirm who clocked in. Before a photo is
+sent, your device counts the faces in it, so that only one person is in the photo. That happens on your device; we keep only
+whether a face was found, and the manager's decision about the photo. **No face recognition is used**: TYMRAK does not measure or
+compare faces, or work out who someone is. You can say no, or withdraw your agreement on the clock page, and ask your employer
 for another way to clock in.
 
 Your employer can also choose to accept your punches only from a phone a manager has approved.

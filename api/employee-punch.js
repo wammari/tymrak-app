@@ -42,7 +42,7 @@ export default async function handler(req,res) {
     const context={...punchContext(req),...deviceDetails(req)};
     let photoPath=null;
     if(photo) {
-      const saved=await storePunchPhoto(config,{authUserId:user.id,requestId:body.requestId,punchType:body.punchType,employeeId,bytes:photo});
+      const saved=await storePunchPhoto(config,{authUserId:user.id,requestId:body.requestId,punchType:body.punchType,employeeId,bytes:photo,check:body.photoCheck});
       if(saved.error==='too_many_photos') return res.status(429).json({error:'Too many tries. Please wait a few minutes, or contact your manager.',code:'too_many_photos'});
       if(saved.path){photoPath=saved.path;context.photoUploaded=true;}
     }

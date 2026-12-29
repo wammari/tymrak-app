@@ -5,7 +5,7 @@ import { deviceKind } from "./_punch-context.js";
 // Clock photos: private files in the "punch-photos" bucket, reachable only by the server.
 export const PHOTO_BUCKET = "punch-photos";
 export const MAX_PHOTO_BYTES = 90 * 1024;
-export const AGREEMENT_VERSION = "2026-12-21";
+export const AGREEMENT_VERSION = "2026-12-29";
 const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // A small JPEG sent as base64, or null when it isn't one.
@@ -37,13 +37,15 @@ export async function photoRpc({ supabaseUrl, secretKey }, name, body) {
 }
 const objectUrl = (supabaseUrl, path) => `${supabaseUrl}/storage/v1/object/${PHOTO_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
-export async function storePunchPhoto(configuration, { authUserId, requestId, punchType, employeeId, bytes }) {
+export async function storePunchPhoto(configuration, { authUserId, requestId, punchType, employeeId, bytes, check }) {
   const place = await photoRpc(configuration, "reserve_punch_photo", { p_auth_user_id: authUserId, p_request_id: requestId, p_punch_type: punchType, ...(employeeId ? { p_employee_id: employeeId } : {}) });
   if (!place?.path) return { error: place?.error || null };
   const saved = await fetch(objectUrl(configuration.supabaseUrl, place.path), {
     method: "POST", headers: { ...databaseHeaders(configuration.secretKey), "Content-Type": "image/jpeg", "x-upsert": "true", "Cache-Control": "no-store" }, body: bytes
   });
   if (!saved.ok) throw new Error("Clock photo could not be saved");
+  // What the phone's one-person check said. Only a note for the manager, so it never stops a punch.
+  if (["one", "not_seen"].includes(check)) await photoRpc(configuration, "note_photo_check", { p_request_id: requestId, p_check: check }).catch(() => console.error("Clock photo check could not be noted"));
   return { path: place.path };
 }
 

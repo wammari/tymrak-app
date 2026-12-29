@@ -43,6 +43,14 @@ Then follow the same checks as for the iPhone, and also: clock in with the phone
 after they agree. No face recognition or face data is used. Photos are visible to the employee's managers and deleted after 90 days."
 App Privacy form: Photos or Videos → App Functionality, linked to the user, not used for tracking.
 
+## One person per photo, and Photo review (added 29 December 2026)
+- `face-counter.js` counts faces **on the phone** before a photo is sent. Two or more people: refused. No clear face: refused
+  twice, then accepted and flagged. If the check can't run, the photo is accepted and marked "unchecked".
+- It finds faces; it doesn't recognise anyone, and no recognition model is included. It is a phone-side check, so it can't be
+  relied on as proof: a manager's look is what counts. Tested on 149 generated pictures (dark and blurry ones are often refused).
+- `photo-review.html`: a manager marks each photo "Looks right" or "Not them". "Not them" doesn't change the punch.
+- Migration: `202612290001_photo_review.sql`, after `202612210001_...sql`.
+
 ## Release order
 1. A privacy lawyer reviews the photo wording (agreement in `punch-camera.js`, section 3 and 8 of the privacy policy), then set
    the policy's new effective date and tell account holders.
